@@ -18,6 +18,15 @@ function slugifyServer(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function slugifyClubServer(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 const matchedServerReeks =
   data.reeksen.find(
     (r) =>
@@ -322,73 +331,16 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       padding-bottom: 2.25rem;
     }
 
-    .filter-toolbar {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.75rem 1rem;
-      margin-bottom: 1.25rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
+    .club-link {
+      color: inherit;
+      text-decoration: none;
+      transition: color 0.15s ease;
     }
 
-    .club-search-wrap {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      flex: 1 1 260px;
-    }
-
-    .club-search-wrap label {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-
-    input#club-search {
-      flex: 1;
-      min-width: 160px;
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 0.48rem 0.75rem;
-      font-size: 0.9rem;
-    }
-
-    input#club-search:focus {
-      outline: 2px solid var(--accent);
-      outline-offset: 1px;
-      border-color: var(--accent);
-    }
-
-    .clear-filter-btn {
-      background: var(--card-header);
-      color: var(--text);
-      border: 1px solid #334155;
-      border-radius: 8px;
-      padding: 0.46rem 0.75rem;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .clear-filter-btn:hover {
-      border-color: var(--accent);
+    .club-link:hover {
       color: #4ade80;
-    }
-
-    .clear-filter-btn.hidden {
-      display: none;
-    }
-
-    .filter-status {
-      font-size: 0.82rem;
-      color: var(--muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
     }
 
     .reeksen-section {
@@ -704,10 +656,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         padding-top: 0.85rem;
         padding-bottom: 1.75rem;
       }
-      .filter-toolbar {
-        padding: 0.6rem 0.75rem;
-        margin-bottom: 0.9rem;
-      }
       .reeksen-section {
         margin-bottom: 0.95rem;
       }
@@ -776,26 +724,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
   </div>
 
   <div class="container reeksen-main">
-    <div class="filter-toolbar" role="search" aria-label="Filter op clubnaam">
-      <div class="club-search-wrap">
-        <label for="club-search">Club:</label>
-        <input
-          type="search"
-          id="club-search"
-          placeholder="Zoek op clubnaam..."
-          autocomplete="off"
-        />
-        <button
-          type="button"
-          id="clear-club-filter"
-          class="clear-filter-btn hidden"
-        >
-          Wissen
-        </button>
-      </div>
-      <span id="club-filter-status" class="filter-status">Alle clubs zichtbaar</span>
-    </div>
-
     <section id="standen" class="reeksen-section">
       <div class="section-head">
         <h2>Standen — <span data-reeks-titel>{initialReeks}</span></h2>
@@ -823,6 +751,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 {initialPloegen.map((r, i) => {
                   const rang = i + 1;
                   const teamName = pickField(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
+                  const teamSlug = slugifyClubServer(teamName);
                   const form = getTeamFormServer(teamName, initialWedstrijden, 5);
                   const isTop = rang === 1;
 
@@ -833,7 +762,15 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                           {rang}
                         </span>
                       </td>
-                      <td class="col-team">{teamName}</td>
+                      <td class="col-team">
+                        {teamName && teamSlug ? (
+                          <a href={`/clubs/${encodeURIComponent(teamSlug)}`} class="club-link">
+                            {teamName}
+                          </a>
+                        ) : (
+                          teamName
+                        )}
+                      </td>
                       <td class="col-center">{pickField(r, ["g", "gs", "gespeeld"], "0")}</td>
                       <td class="col-center">{pickField(r, ["w", "gewonnen"], "0")}</td>
                       <td class="col-center">{pickField(r, ["gl", "gelijk"], "0")}</td>
@@ -928,6 +865,10 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                     {groep.matchen.map((r) => {
                       const rawDatum = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-");
                       const compactDatum = formatCompactDatumServer(rawDatum);
+                      const thuisNaam = pickField(r, ["thuis", "thuisploeg", "home"], "-");
+                      const uitNaam = pickField(r, ["uit", "uitploeg", "away"], "-");
+                      const thuisSlug = slugifyClubServer(thuisNaam);
+                      const uitSlug = slugifyClubServer(uitNaam);
                       const rawUitslag = pickField(r, ["uitslag", "score", "resultaat"], "").trim();
                       const gThuis = pickField(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
                       const gUit = pickField(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
@@ -939,7 +880,15 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                           <td data-datum-volledig={rawDatum} data-datum-kort={compactDatum}>
                             {compactDatum}
                           </td>
-                          <td class="col-team">{pickField(r, ["thuis", "thuisploeg", "home"], "-")}</td>
+                          <td class="col-team">
+                            {thuisSlug ? (
+                              <a href={`/clubs/${encodeURIComponent(thuisSlug)}`} class="club-link">
+                                {thuisNaam}
+                              </a>
+                            ) : (
+                              thuisNaam
+                            )}
+                          </td>
                           <td class="col-center">
                             {isGespeeld ? (
                               <span class="score-pill">{uitslagTekst}</span>
@@ -947,7 +896,15 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                               <span class="score-upcoming">vs</span>
                             )}
                           </td>
-                          <td class="col-team">{pickField(r, ["uit", "uitploeg", "away"], "-")}</td>
+                          <td class="col-team">
+                            {uitSlug ? (
+                              <a href={`/clubs/${encodeURIComponent(uitSlug)}`} class="club-link">
+                                {uitNaam}
+                              </a>
+                            ) : (
+                              uitNaam
+                            )}
+                          </td>
                         </tr>
                       );
                     })}
@@ -979,18 +936,30 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 </tr>
               </thead>
               <tbody>
-                {initialKaarten.map((r) => (
-                  <tr>
-                    <td class="col-team">{pickField(r, ["speler", "naam", "player"], Object.values(r)[0] ?? "")}</td>
-                    <td>{pickField(r, ["ploeg", "team", "club"], "-")}</td>
-                    <td class="col-center">
-                      <span class="card-yellow">{pickField(r, ["geel", "gele kaarten", "yellow"], "0")}</span>
-                    </td>
-                    <td class="col-center">
-                      <span class="card-red">{pickField(r, ["rood", "rode kaarten", "red"], "0")}</span>
-                    </td>
-                  </tr>
-                ))}
+                {initialKaarten.map((r) => {
+                  const ploegNaam = pickField(r, ["ploeg", "team", "club"], "-");
+                  const ploegSlug = slugifyClubServer(ploegNaam);
+                  return (
+                    <tr>
+                      <td class="col-team">{pickField(r, ["speler", "naam", "player"], Object.values(r)[0] ?? "")}</td>
+                      <td>
+                        {ploegSlug ? (
+                          <a href={`/clubs/${encodeURIComponent(ploegSlug)}`} class="club-link">
+                            {ploegNaam}
+                          </a>
+                        ) : (
+                          ploegNaam
+                        )}
+                      </td>
+                      <td class="col-center">
+                        <span class="card-yellow">{pickField(r, ["geel", "gele kaarten", "yellow"], "0")}</span>
+                      </td>
+                      <td class="col-center">
+                        <span class="card-red">{pickField(r, ["rood", "rode kaarten", "red"], "0")}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1016,15 +985,27 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 </tr>
               </thead>
               <tbody>
-                {initialTopschutters.map((r) => (
-                  <tr>
-                    <td class="col-team">{pickField(r, ["speler", "naam", "player"], Object.values(r)[0] ?? "")}</td>
-                    <td>{pickField(r, ["ploeg", "team", "club"], "-")}</td>
-                    <td class="col-right">
-                      <span class="pts-badge">{pickField(r, ["doelpunten", "goals", "treffers"], "0")}</span>
-                    </td>
-                  </tr>
-                ))}
+                {initialTopschutters.map((r) => {
+                  const ploegNaam = pickField(r, ["ploeg", "team", "club"], "-");
+                  const ploegSlug = slugifyClubServer(ploegNaam);
+                  return (
+                    <tr>
+                      <td class="col-team">{pickField(r, ["speler", "naam", "player"], Object.values(r)[0] ?? "")}</td>
+                      <td>
+                        {ploegSlug ? (
+                          <a href={`/clubs/${encodeURIComponent(ploegSlug)}`} class="club-link">
+                            {ploegNaam}
+                          </a>
+                        ) : (
+                          ploegNaam
+                        )}
+                      </td>
+                      <td class="col-right">
+                        <span class="pts-badge">{pickField(r, ["doelpunten", "goals", "treffers"], "0")}</span>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -1062,14 +1043,10 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       const selectEl = document.getElementById("reeks-select");
       const titelEls = Array.from(document.querySelectorAll("[data-reeks-titel]"));
       const dropdownItems = Array.from(document.querySelectorAll("[data-reeks-slug]"));
-      const clubSearchEl = document.getElementById("club-search");
-      const clearFilterBtn = document.getElementById("clear-club-filter");
-      const filterStatusEl = document.getElementById("club-filter-status");
       const copyLinkBtn = document.getElementById("copy-reeks-link");
 
       const reeksenList = Array.isArray(allData.reeksen) ? allData.reeksen : [];
       let huidigeReeks = allData.initialReeks || allData.standaardReeks || reeksenList[0] || "";
-      let clubZoekterm = "";
 
       const NL_MAANDEN_CLIENT = {
         januari: 0,
@@ -1092,6 +1069,23 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           .trim()
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-+|-+$/g, "");
+      }
+
+      function slugifyClub(naam) {
+        return String(naam || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+      }
+
+      function renderClubLinkHtml(naam) {
+        const clean = String(naam ?? "").trim();
+        const escaped = escapeHtml(clean);
+        const slug = slugifyClub(clean);
+        if (!clean || !slug || clean === "-") return escaped || "-";
+        return `<a href="/clubs/${encodeURIComponent(slug)}" class="club-link">${escaped}</a>`;
       }
 
       function escapeHtml(value) {
@@ -1119,12 +1113,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const cleaned = String(val ?? "").replace(",", ".").trim();
         const parsed = Number(cleaned);
         return Number.isFinite(parsed) ? parsed : fallback;
-      }
-
-      function matchesClubQuery(query, ...names) {
-        const q = String(query || "").trim().toLowerCase();
-        if (!q) return true;
-        return names.some((n) => String(n ?? "").toLowerCase().includes(q));
       }
 
       function parseDatumMsClient(datumStr) {
@@ -1329,52 +1317,26 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         return filtered;
       }
 
-      function updateFilterUi(standCount, matchCount) {
-        const trimmed = clubZoekterm.trim();
-        if (clearFilterBtn) {
-          clearFilterBtn.classList.toggle("hidden", trimmed === "");
-        }
-        if (filterStatusEl) {
-          if (!trimmed) {
-            filterStatusEl.textContent = "Alle clubs zichtbaar";
-          } else {
-            filterStatusEl.textContent = `${standCount} standrij${standCount === 1 ? "" : "en"} • ${matchCount} wedstrijd${matchCount === 1 ? "" : "en"} voor "${trimmed}"`;
-          }
-        }
-      }
-
-      function renderStanden(reeks, clubQuery = "") {
+      function renderStanden(reeks) {
         const container = document.querySelector('[data-container="standen"]');
-        if (!container) return 0;
+        if (!container) return;
         const allRows = filterRecords(allData.ploegen, reeks, "ploegen");
         const reeksWedstrijden = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
 
         if (!allRows.length) {
           container.innerHTML = `<p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>`;
-          return 0;
+          return;
         }
 
-        const indexedRows = allRows.map((r, i) => ({ row: r, rang: i + 1 }));
-        const visibleRows = indexedRows.filter(({ row }) =>
-          matchesClubQuery(
-            clubQuery,
-            pickFieldClient(row, ["ploeg", "team", "naam"], Object.values(row)[1] ?? "")
-          )
-        );
-
-        if (!visibleRows.length) {
-          container.innerHTML = `<p class="empty">Geen clubs gevonden voor "${escapeHtml(clubQuery.trim())}" in het klassement.</p>`;
-          return 0;
-        }
-
-        const body = visibleRows
-          .map(({ row: r, rang }) => {
+        const body = allRows
+          .map((r, i) => {
+            const rang = i + 1;
             const rangClass = rang === 1 ? "rang-pill rang-top" : "rang-pill";
             const isTop = rang === 1;
             const trClass = isTop ? "stand-row-top" : "";
 
             const rawTeam = pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
-            const ploeg = escapeHtml(rawTeam);
+            const ploegHtml = renderClubLinkHtml(rawTeam);
             const g = escapeHtml(pickFieldClient(r, ["g", "gs", "gespeeld"], "0"));
             const w = escapeHtml(pickFieldClient(r, ["w", "gewonnen"], "0"));
             const gl = escapeHtml(pickFieldClient(r, ["gl", "gelijk"], "0"));
@@ -1387,7 +1349,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
             return `<tr${trClass ? ` class="${trClass}"` : ""}>
               <td class="col-center"><span class="${rangClass}">${rang}</span></td>
-              <td class="col-team">${ploeg}</td>
+              <td class="col-team">${ploegHtml}</td>
               <td class="col-center">${g}</td>
               <td class="col-center">${w}</td>
               <td class="col-center">${gl}</td>
@@ -1417,21 +1379,19 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           </tr></thead>
           <tbody>${body}</tbody>
         </table></div>`;
-
-        return visibleRows.length;
       }
 
-      function renderWedstrijden(reeks, clubQuery = "") {
+      function renderWedstrijden(reeks) {
         const container = document.querySelector('[data-container="wedstrijden"]');
         const metaEl = document.querySelector("[data-speeldag-info]");
-        if (!container) return 0;
+        if (!container) return;
 
         const rows = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
 
         if (!rows.length) {
           if (metaEl) metaEl.textContent = "";
           container.innerHTML = `<p class="empty">Nog geen wedstrijden beschikbaar voor deze reeks.</p>`;
-          return 0;
+          return;
         }
 
         const uniekeDatums = [
@@ -1467,8 +1427,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           metaEl.textContent = `${actieveGroep.titel} • ${actieveGroep.datum}`;
         }
 
-        let activeVisibleMatches = 0;
-
         const knoppenHtml = groepen
           .map((g) => {
             const activeClass = g.id === actieveGroep.id ? "sd-btn active" : "sd-btn";
@@ -1479,36 +1437,21 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const panelsHtml = groepen
           .map((g) => {
             const hiddenClass = g.id === actieveGroep.id ? "table-wrap sd-panel" : "table-wrap sd-panel hidden";
-            const filteredMatchen = g.matchen.filter((r) =>
-              matchesClubQuery(
-                clubQuery,
-                pickFieldClient(r, ["thuis", "thuisploeg", "home"], ""),
-                pickFieldClient(r, ["uit", "uitploeg", "away"], "")
-              )
-            );
-
-            if (g.id === actieveGroep.id) {
-              activeVisibleMatches = filteredMatchen.length;
+            if (!g.matchen.length) {
+              return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">Geen wedstrijden op deze speeldag.</p></div>`;
             }
 
-            if (!filteredMatchen.length) {
-              const legeTekst = clubQuery.trim()
-                ? `Geen wedstrijden gevonden voor "${escapeHtml(clubQuery.trim())}" op deze speeldag.`
-                : "Geen wedstrijden op deze speeldag.";
-              return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">${legeTekst}</p></div>`;
-            }
-
-            const rowsHtml = filteredMatchen
+            const rowsHtml = g.matchen
               .map((r) => {
                 const rawDatum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-");
                 const datumWeergave = escapeHtml(formatDatumForViewport(rawDatum));
-                const thuis = escapeHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
+                const thuis = renderClubLinkHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
                 const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
                 const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
                 const gUit = pickFieldClient(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
                 const isGespeeld = rawUitslag !== "" || (gThuis !== "" && gUit !== "");
                 const uitslagTekst = escapeHtml(rawUitslag || `${gThuis} - ${gUit}`);
-                const uit = escapeHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
+                const uit = renderClubLinkHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
 
                 return `<tr>
                   <td data-datum-volledig="${escapeHtml(rawDatum)}">${datumWeergave}</td>
@@ -1554,23 +1497,13 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
               btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
             }
             sdPanels.forEach((p) => {
-              const isMatch = p.dataset.sdPanel === targetId;
-              p.classList.toggle("hidden", !isMatch);
-              if (isMatch) {
-                const visibleRowCount = p.querySelectorAll("tbody tr").length;
-                updateFilterUi(
-                  document.querySelectorAll('[data-container="standen"] tbody tr').length,
-                  visibleRowCount
-                );
-              }
+              p.classList.toggle("hidden", p.dataset.sdPanel !== targetId);
             });
             if (metaEl && btn.dataset.sdInfo) {
               metaEl.textContent = btn.dataset.sdInfo;
             }
           });
         });
-
-        return activeVisibleMatches;
       }
 
       function renderKaarten(reeks) {
@@ -1586,7 +1519,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const body = rows
           .map((r) => {
             const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
-            const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
+            const ploeg = renderClubLinkHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
             const geel = escapeHtml(pickFieldClient(r, ["geel", "gele kaarten", "yellow"], "0"));
             const rood = escapeHtml(pickFieldClient(r, ["rood", "rode kaarten", "red"], "0"));
 
@@ -1623,7 +1556,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const body = rows
           .map((r) => {
             const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
-            const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
+            const ploeg = renderClubLinkHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
             const doelpunten = escapeHtml(pickFieldClient(r, ["doelpunten", "goals", "treffers"], "0"));
 
             return `<tr>
@@ -1656,12 +1589,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         );
       }
 
-      function refreshFilteredSections() {
-        const standCount = renderStanden(huidigeReeks, clubZoekterm);
-        const matchCount = renderWedstrijden(huidigeReeks, clubZoekterm);
-        updateFilterUi(standCount, matchCount);
-      }
-
       function applyReeks(reeks, syncUrl = true) {
         if (!reeks) return;
         huidigeReeks = reeks;
@@ -1684,7 +1611,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
         }
 
-        refreshFilteredSections();
+        renderStanden(reeks);
+        renderWedstrijden(reeks);
         renderKaarten(reeks);
         renderTopschutters(reeks);
       }
@@ -1693,22 +1621,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         if (!reeks) return;
         const targetUrl = `/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`;
         window.location.assign(targetUrl);
-      }
-
-      if (clubSearchEl) {
-        clubSearchEl.addEventListener("input", () => {
-          clubZoekterm = clubSearchEl.value;
-          refreshFilteredSections();
-        });
-      }
-
-      if (clearFilterBtn && clubSearchEl) {
-        clearFilterBtn.addEventListener("click", () => {
-          clubSearchEl.value = "";
-          clubZoekterm = "";
-          refreshFilteredSections();
-          clubSearchEl.focus();
-        });
       }
 
       if (copyLinkBtn) {
