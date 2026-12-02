@@ -1,6 +1,6 @@
 ---
 // src/pages/index.astro
-import { REEKSEN, loadMatchPulseData } from "../lib/sheets";
+import { REEKSEN, loadMatchPulseData, pickField } from "../lib/sheets";
 
 function slugify(naam: string): string {
   return String(naam || "")
@@ -11,14 +11,67 @@ function slugify(naam: string): string {
 }
 
 let sheetTeksten: Record<string, string> = {};
+let actueleReeksen: string[] = [...REEKSEN];
+let recenteUitslagen: {
+  reeks: string;
+  slug: string;
+  thuis: string;
+  uit: string;
+  uitslag: string;
+  datum: string;
+}[] = [];
 
 try {
   const data = await loadMatchPulseData();
   if (data && data.homepageTeksten) {
     sheetTeksten = data.homepageTeksten;
   }
+  if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
+    actueleReeksen = data.reeksen;
+  }
+  if (data && Array.isArray(data.wedstrijden)) {
+    const gespeeld = data.wedstrijden
+      .map((row) => {
+        const reeks = pickField(row, ["reeks", "divisie", "competitie"], data.standaardReeks || REEKSEN[0] || "").trim();
+        const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
+        const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
+        const rawUitslag = pickField(row, ["uitslag", "score", "resultaat"], "").trim();
+        const gThuis = pickField(row, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
+        const gUit = pickField(row, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
+        const datum = pickField(row, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+        const uitslag = rawUitslag || (gThuis !== "" && gUit !== "" ? `${gThuis} - ${gUit}` : "");
+        if (!thuis || !uit || !uitslag) return null;
+        return {
+          reeks,
+          slug: slugify(reeks),
+          thuis,
+          uit,
+          uitslag,
+          datum,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    // Pak maximaal 6 recente uitslagen verspreid over verschillende reeksen indien mogelijk
+    const gezienReeksen = new Set<string>();
+    const divers: typeof gespeeld = [];
+    for (let i = gespeeld.length - 1; i >= 0 && divers.length < 6; i--) {
+      const item = gespeeld[i];
+      if (!gezienReeksen.has(item.reeks)) {
+        gezienReeksen.add(item.reeks);
+        divers.push(item);
+      }
+    }
+    for (let i = gespeeld.length - 1; i >= 0 && divers.length < 6; i--) {
+      const item = gespeeld[i];
+      if (!divers.includes(item)) {
+        divers.push(item);
+      }
+    }
+    recenteUitslagen = divers;
+  }
 } catch {
-  // Gebruik veilig de standaardteksten hieronder als de sheet nog niet is gekoppeld
+  // Gebruik veilig de standaardteksten en reeksen als de sheet even niet bereikbaar is
 }
 
 function hp(sleutel: string, fallback: string): string {
@@ -28,30 +81,30 @@ function hp(sleutel: string, fallback: string): string {
 
 const teksten = {
   badge: hp("badge", "Provinciaal voetbal • Antwerpen"),
-  titel: hp("titel", "Alle standen en speeldagen op één plek."),
+  titel: hp("titel", "Alle standen en uitslagen op één plek."),
   intro: hp(
     "intro",
-    "Welkom op MatchPulse. Hier volg je overzichtelijk de competities, rangschikkingen en speeldagen van de Antwerpse provinciale reeksen — snel en duidelijk op zowel smartphone als desktop."
+    "Snel en overzichtelijk de rangschikkingen, speeldagen, kaarten en topschutters van de Antwerpse provinciale reeksen volgen — zonder afleiding."
   ),
-  kaart1Titel: hp("kaart_1_titel", "Overzicht per reeks"),
+  kaart1Titel: hp("kaart_1_titel", "Direct per reeks"),
   kaart1Tekst: hp(
     "kaart_1_tekst",
-    "Wissel eenvoudig tussen de verschillende provinciale reeksen om meteen de actuele klassementen en wedstrijdreeksen te bekijken zonder rommelige menu’s."
+    "Kies een reeks en bekijk meteen het klassement, de wedstrijden per speeldag, kaarten en topschutters."
   ),
-  kaart2Titel: hp("kaart_2_titel", "Speeldagen binnen handbereik"),
+  kaart2Titel: hp("kaart_2_titel", "Filter op club of speeldag"),
   kaart2Tekst: hp(
     "kaart_2_tekst",
-    "Wedstrijden zijn gegroepeerd per speeldag met duidelijke datumnotatie, zodat je met één tik naar de juiste speeldag springt."
+    "Schakel razendsnel tussen speeldagen of zoek gericht op een clubnaam om meteen de juiste info te vinden."
   ),
-  kaart3Titel: hp("kaart_3_titel", "Gemaakt voor onderweg"),
+  kaart3Titel: hp("kaart_3_titel", "Gebouwd voor onderweg"),
   kaart3Tekst: hp(
     "kaart_3_tekst",
-    "De lay-out is afgestemd op mobiel gebruik langs de lijn én op een breder scherm thuis, met vaste tabelopmaak over elke reeks."
+    "Duidelijke tabellen, vormreeks en deelbare reekslinks op zowel iPhone als desktop."
   ),
   bannerTitel: hp("banner_titel", "Sortering & actualiteit"),
   bannerTekst: hp(
     "banner_tekst",
-    "Klassementen worden gesorteerd op Punten, gevolgd door Gewonnen (W), Doelsaldo (DS) en Doelpunten Voor (DV). Uitslagen, datums en mededelingen worden centraal beheerd en na elke update opnieuw gepubliceerd."
+    "Klassementen worden gesorteerd op Punten, gevolgd door Gewonnen (W), Doelsaldo (DS) en Doelpunten Voor (DV). Gegevens worden centraal beheerd en bijgewerkt."
   ),
 };
 ---
@@ -60,7 +113,7 @@ const teksten = {
 <html lang="nl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>MatchPulse — Antwerpse Provinciale Reeksen</title>
     <style>
       :root {
@@ -73,7 +126,7 @@ const teksten = {
         --accent-hover: #16a34a;
         --accent-soft: rgba(34, 197, 94, 0.14);
         --border: rgba(148, 163, 184, 0.16);
-        --radius: 16px;
+        --radius: 14px;
         --max-width: 1080px;
       }
 
@@ -90,11 +143,11 @@ const teksten = {
       body {
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         background:
-          radial-gradient(circle at top right, rgba(34, 197, 94, 0.12), transparent 42%),
-          radial-gradient(circle at top left, rgba(59, 130, 246, 0.12), transparent 45%),
+          radial-gradient(circle at top right, rgba(34, 197, 94, 0.11), transparent 40%),
+          radial-gradient(circle at top left, rgba(59, 130, 246, 0.1), transparent 44%),
           var(--bg);
         color: var(--text);
-        line-height: 1.6;
+        line-height: 1.55;
         min-height: 100vh;
         display: flex;
         flex-direction: column;
@@ -110,13 +163,13 @@ const teksten = {
         width: 100%;
         max-width: var(--max-width);
         margin: 0 auto;
-        padding: 0 1.25rem;
+        padding: 0 1.15rem;
       }
 
       header.topbar {
         border-bottom: 1px solid var(--border);
         backdrop-filter: blur(10px);
-        background: rgba(11, 16, 27, 0.88);
+        background: rgba(11, 16, 27, 0.9);
         position: sticky;
         top: 0;
         z-index: 30;
@@ -126,49 +179,43 @@ const teksten = {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
-        padding: 0.9rem 0;
+        gap: 0.65rem;
+        padding: 0.8rem 0;
         position: relative;
       }
 
       .brand {
         display: inline-flex;
         align-items: center;
-        gap: 0.65rem;
+        gap: 0.55rem;
         font-weight: 800;
-        font-size: 1.15rem;
+        font-size: 1.12rem;
         letter-spacing: -0.02em;
-        cursor: pointer;
-        transition: opacity 0.15s ease;
         flex-shrink: 0;
       }
 
-      .brand:hover {
-        opacity: 0.88;
-      }
-
       .brand-dot {
-        width: 11px;
-        height: 11px;
+        width: 10px;
+        height: 10px;
         border-radius: 999px;
         background: var(--accent);
-        box-shadow: 0 0 14px var(--accent);
+        box-shadow: 0 0 12px var(--accent);
       }
 
       .nav-links {
         display: flex;
         align-items: center;
-        gap: 0.4rem;
+        gap: 0.35rem;
         flex-wrap: wrap;
         justify-content: flex-end;
       }
 
       .nav-link {
-        padding: 0.42rem 0.75rem;
+        padding: 0.38rem 0.7rem;
         border-radius: 999px;
-        font-size: 0.88rem;
+        font-size: 0.86rem;
         color: var(--text-muted);
-        transition: background-color 0.2s ease, color 0.2s ease;
+        transition: background-color 0.18s ease, color 0.18s ease;
       }
 
       .nav-link:hover,
@@ -184,16 +231,16 @@ const teksten = {
       .nav-dropdown-btn {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.45rem 0.9rem;
+        gap: 0.35rem;
+        padding: 0.4rem 0.82rem;
         border-radius: 999px;
         border: none;
         background: var(--accent);
         color: #052e16;
         font-weight: 700;
-        font-size: 0.88rem;
+        font-size: 0.85rem;
         cursor: pointer;
-        transition: background-color 0.2s ease, transform 0.15s ease;
+        transition: background-color 0.18s ease;
       }
 
       .nav-dropdown-btn:hover {
@@ -205,23 +252,23 @@ const teksten = {
       }
 
       .chevron {
-        transition: transform 0.2s ease;
-        font-size: 0.78rem;
+        transition: transform 0.18s ease;
+        font-size: 0.75rem;
       }
 
       .nav-dropdown-menu {
         display: none;
         position: absolute;
         right: 0;
-        top: calc(100% + 0.5rem);
-        width: min(320px, calc(100vw - 2.5rem));
-        max-height: 65vh;
+        top: calc(100% + 0.45rem);
+        width: min(310px, calc(100vw - 2.3rem));
+        max-height: 60vh;
         overflow-y: auto;
         -webkit-overflow-scrolling: touch;
         background: #101829;
         border: 1px solid rgba(148, 163, 184, 0.24);
-        border-radius: 16px;
-        padding: 0.5rem;
+        border-radius: 14px;
+        padding: 0.45rem;
         box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
         z-index: 40;
       }
@@ -235,13 +282,13 @@ const teksten = {
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
-        padding: 0.62rem 0.78rem;
-        border-radius: 10px;
-        font-size: 0.86rem;
+        padding: 0.55rem 0.72rem;
+        border-radius: 9px;
+        font-size: 0.84rem;
         font-weight: 700;
         color: #86efac;
         background: var(--accent-soft);
-        margin-bottom: 0.35rem;
+        margin-bottom: 0.3rem;
       }
 
       .dropdown-all-link:hover {
@@ -251,7 +298,7 @@ const teksten = {
       .dropdown-divider {
         height: 1px;
         background: var(--border);
-        margin: 0.35rem 0.4rem;
+        margin: 0.3rem 0.35rem;
       }
 
       .dropdown-item {
@@ -259,9 +306,9 @@ const teksten = {
         align-items: center;
         justify-content: space-between;
         gap: 0.5rem;
-        padding: 0.52rem 0.78rem;
-        border-radius: 10px;
-        font-size: 0.86rem;
+        padding: 0.48rem 0.72rem;
+        border-radius: 9px;
+        font-size: 0.84rem;
         color: var(--text);
         transition: background-color 0.15s ease, color 0.15s ease;
       }
@@ -272,110 +319,114 @@ const teksten = {
       }
 
       .hero {
-        padding: 3.5rem 0 2.5rem;
+        padding: 2rem 0 1.25rem;
       }
 
-      .hero-card {
-        background: linear-gradient(145deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
+      .hero-compact {
+        background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
         border: 1px solid var(--border);
-        border-radius: 22px;
-        padding: 2rem;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+        border-radius: 18px;
+        padding: 1.5rem;
+        box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+      }
+
+      .hero-top-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.75rem;
       }
 
       .badge {
         display: inline-flex;
         align-items: center;
-        gap: 0.45rem;
-        padding: 0.35rem 0.8rem;
+        gap: 0.4rem;
+        padding: 0.28rem 0.72rem;
         border-radius: 999px;
         background: var(--accent-soft);
         color: #86efac;
-        font-size: 0.82rem;
-        font-weight: 600;
-        margin-bottom: 1rem;
+        font-size: 0.78rem;
+        font-weight: 700;
+      }
+
+      .recent-reeks-pill {
+        display: none;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.28rem 0.72rem;
+        border-radius: 999px;
+        background: rgba(59, 130, 246, 0.14);
+        border: 1px solid rgba(96, 165, 250, 0.3);
+        color: #93c5fd;
+        font-size: 0.78rem;
+        font-weight: 700;
+      }
+
+      .recent-reeks-pill.visible {
+        display: inline-flex;
+      }
+
+      .recent-reeks-pill:hover {
+        background: rgba(59, 130, 246, 0.22);
       }
 
       h1 {
-        font-size: clamp(1.9rem, 4vw, 3rem);
+        font-size: clamp(1.65rem, 3.5vw, 2.4rem);
         line-height: 1.15;
-        letter-spacing: -0.03em;
-        margin-bottom: 1rem;
-        max-width: 18ch;
+        letter-spacing: -0.025em;
+        margin-bottom: 0.55rem;
+        max-width: 24ch;
       }
 
       .hero-lead {
         color: var(--text-muted);
-        font-size: 1.05rem;
-        max-width: 62ch;
-        margin-bottom: 1.75rem;
+        font-size: 0.96rem;
+        max-width: 64ch;
+        margin-bottom: 1.15rem;
       }
 
-      .reeksen-picker {
-        background: rgba(11, 16, 27, 0.55);
-        border: 1px solid var(--border);
-        border-radius: 16px;
-        padding: 1.15rem 1.25rem;
-        margin-bottom: 1.25rem;
-      }
-
-      .reeksen-picker-title {
-        font-size: 1.05rem;
-        font-weight: 800;
-        letter-spacing: -0.01em;
-        margin-bottom: 0.65rem;
-      }
-
-      .reeksen-controls {
+      /* Compacte reekskeuze zonder zwaar kader */
+      .quick-reeks-bar {
         display: flex;
-        flex-wrap: wrap;
-        gap: 0.75rem;
         align-items: center;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.95rem;
       }
 
-      .reeksen-select {
-        flex: 1 1 260px;
-        padding: 0.8rem 1rem;
-        border-radius: 12px;
-        border: 1px solid var(--border);
+      .quick-reeks-select {
+        flex: 1 1 250px;
+        padding: 0.65rem 0.85rem;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.24);
         background: var(--bg-elevated);
         color: var(--text);
-        font-size: 0.95rem;
+        font-size: 0.9rem;
         font-weight: 600;
         cursor: pointer;
         outline: none;
-        transition: border-color 0.2s ease, box-shadow 0.2s ease;
       }
 
-      .reeksen-select:focus,
-      .reeksen-select:hover {
+      .quick-reeks-select:focus,
+      .quick-reeks-select:hover {
         border-color: var(--accent);
-        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.15);
-      }
-
-      .hero-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.85rem;
-        align-items: center;
       }
 
       .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0.5rem;
-        padding: 0.8rem 1.35rem;
-        border-radius: 12px;
+        gap: 0.4rem;
+        padding: 0.65rem 1.05rem;
+        border-radius: 10px;
         font-weight: 700;
-        font-size: 0.95rem;
+        font-size: 0.88rem;
         border: none;
         cursor: pointer;
-        transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
-      }
-
-      .btn:hover {
-        transform: translateY(-1px);
+        transition: background-color 0.18s ease, border-color 0.18s ease;
+        white-space: nowrap;
       }
 
       .btn-primary {
@@ -387,84 +438,150 @@ const teksten = {
         background: var(--accent-hover);
       }
 
-      .btn-secondary {
+      .btn-ghost {
         background: rgba(255, 255, 255, 0.04);
         border: 1px solid var(--border);
-        color: var(--text);
+        color: var(--text-muted);
       }
 
-      .btn-secondary:hover {
+      .btn-ghost:hover {
+        color: var(--text);
         border-color: rgba(148, 163, 184, 0.35);
-        background: rgba(255, 255, 255, 0.08);
       }
 
-      .stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-        gap: 1rem;
-        margin-top: 1.75rem;
-        padding-top: 1.5rem;
-        border-top: 1px solid var(--border);
+      /* Compacte reeksen-chips */
+      .reeks-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.38rem;
       }
 
-      .stat-item {
-        background: rgba(11, 16, 27, 0.45);
+      .reeks-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.32rem 0.65rem;
+        border-radius: 999px;
+        background: rgba(11, 16, 27, 0.55);
         border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 1rem;
+        color: var(--text-muted);
+        font-size: 0.78rem;
+        font-weight: 600;
+        transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
       }
 
-      .stat-value {
-        font-size: 1.45rem;
+      .reeks-chip:hover {
+        color: #86efac;
+        border-color: rgba(34, 197, 94, 0.45);
+        background: var(--accent-soft);
+      }
+
+      /* Recente uitslagen strip */
+      .section-block {
+        padding: 0.85rem 0 1.4rem;
+      }
+
+      .section-header-inline {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.75rem;
+      }
+
+      .section-header-inline h2 {
+        font-size: 1.15rem;
+        letter-spacing: -0.015em;
+      }
+
+      .section-header-inline span {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+      }
+
+      .scores-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+        gap: 0.65rem;
+      }
+
+      .score-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 0.78rem 0.9rem;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+
+      .score-card:hover {
+        border-color: rgba(34, 197, 94, 0.45);
+        background: rgba(22, 32, 53, 0.95);
+      }
+
+      .score-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+      }
+
+      .score-card-reeks {
+        color: #86efac;
+        font-weight: 700;
+      }
+
+      .score-card-match {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.88rem;
+        font-weight: 700;
+      }
+
+      .score-teams {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .score-value {
+        flex-shrink: 0;
+        padding: 0.16rem 0.5rem;
+        border-radius: 6px;
+        background: var(--accent-soft);
+        color: #4ade80;
+        font-size: 0.82rem;
         font-weight: 800;
-        color: var(--text);
-      }
-
-      .stat-label {
-        font-size: 0.85rem;
-        color: var(--text-muted);
-      }
-
-      section.info-section {
-        padding: 1.25rem 0 2.5rem;
-      }
-
-      .section-heading {
-        margin-bottom: 1.1rem;
-      }
-
-      .section-heading h2 {
-        font-size: 1.4rem;
-        letter-spacing: -0.02em;
-        margin-bottom: 0.25rem;
-      }
-
-      .section-heading p {
-        color: var(--text-muted);
-        font-size: 0.95rem;
+        font-variant-numeric: tabular-nums;
       }
 
       .grid-3 {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: 0.75rem;
       }
 
       .card {
         background: var(--bg-card);
         border: 1px solid var(--border);
         border-radius: var(--radius);
-        padding: 1.35rem;
+        padding: 1.05rem 1.15rem;
       }
 
       .card h3 {
-        font-size: 1.05rem;
-        margin-bottom: 0.5rem;
+        font-size: 0.98rem;
+        margin-bottom: 0.35rem;
       }
 
       .card p {
         color: var(--text-muted);
-        font-size: 0.92rem;
+        font-size: 0.88rem;
       }
 
       .info-banner {
@@ -472,27 +589,27 @@ const teksten = {
         border: 1px solid var(--border);
         border-left: 4px solid var(--accent);
         border-radius: var(--radius);
-        padding: 1.25rem 1.4rem;
+        padding: 1rem 1.2rem;
         display: flex;
         flex-direction: column;
-        gap: 0.4rem;
+        gap: 0.3rem;
       }
 
       .info-banner strong {
-        font-size: 0.98rem;
+        font-size: 0.92rem;
       }
 
       .info-banner p {
         color: var(--text-muted);
-        font-size: 0.92rem;
+        font-size: 0.88rem;
       }
 
       footer {
         margin-top: auto;
         border-top: 1px solid var(--border);
-        padding: 1.5rem 0;
+        padding: 1.15rem 0 calc(1.15rem + env(safe-area-inset-bottom));
         color: var(--text-muted);
-        font-size: 0.88rem;
+        font-size: 0.84rem;
       }
 
       .footer-inner {
@@ -500,28 +617,20 @@ const teksten = {
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
+        gap: 0.65rem;
       }
 
       @media (max-width: 640px) {
         .topbar-inner {
-          flex-wrap: wrap;
-          gap: 0.5rem;
+          padding: 0.68rem 0;
         }
-
-        .nav-links {
-          gap: 0.3rem;
-        }
-
         .nav-link {
-          padding: 0.36rem 0.6rem;
-          font-size: 0.82rem;
+          padding: 0.34rem 0.56rem;
+          font-size: 0.8rem;
         }
-
         .nav-dropdown {
           position: static;
         }
-
         .nav-dropdown-menu {
           left: 0;
           right: 0;
@@ -529,32 +638,34 @@ const teksten = {
           width: auto;
           max-width: 100%;
           max-height: 54vh;
+        }
+        .hero {
+          padding: 1.1rem 0 0.85rem;
+        }
+        .hero-compact {
+          padding: 1.1rem;
           border-radius: 14px;
         }
-
-        .dropdown-all-link,
-        .dropdown-item {
-          padding: 0.46rem 0.7rem;
-          font-size: 0.83rem;
-        }
-
-        .hero {
-          padding-top: 2rem;
-        }
-
-        .hero-card {
-          padding: 1.4rem;
-        }
-
-        .reeksen-controls,
-        .hero-actions {
+        .quick-reeks-bar {
           flex-direction: column;
           align-items: stretch;
         }
-
-        .reeksen-select,
+        .quick-reeks-select,
         .btn {
           width: 100%;
+        }
+        .reeks-chips {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          padding-bottom: 0.2rem;
+        }
+        .reeks-chips::-webkit-scrollbar {
+          display: none;
+        }
+        .reeks-chip {
+          flex-shrink: 0;
         }
       }
     </style>
@@ -594,7 +705,7 @@ const teksten = {
                 <span aria-hidden="true">→</span>
               </a>
               <div class="dropdown-divider"></div>
-              {REEKSEN.map((reeks) => (
+              {actueleReeksen.map((reeks) => (
                 <a
                   href={`/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`}
                   class="dropdown-item"
@@ -613,56 +724,86 @@ const teksten = {
     <main>
       <section class="hero">
         <div class="container">
-          <div class="hero-card">
-            <div class="badge">{teksten.badge}</div>
+          <div class="hero-compact">
+            <div class="hero-top-meta">
+              <div class="badge">{teksten.badge}</div>
+              <a
+                href="/reeksen"
+                id="recent-reeks-pill"
+                class="recent-reeks-pill"
+                title="Ga verder met je laatst bekeken reeks"
+              >
+                <span>Laatst bekeken:</span>
+                <strong id="recent-reeks-name"></strong>
+                <span aria-hidden="true">→</span>
+              </a>
+            </div>
+
             <h1>{teksten.titel}</h1>
             <p class="hero-lead">{teksten.intro}</p>
 
-            <div class="reeksen-picker">
-              <div class="reeksen-picker-title">Reeksen</div>
-              <form id="reeks-form" class="reeksen-controls" action="/reeksen" method="get">
-                <label for="reeks-select" class="nav-link" style="padding-left: 0;">
-                  Kies een reeks:
-                </label>
-                <select id="reeks-select" name="reeks" class="reeksen-select">
-                  <option value="">Alle reeksen overzicht</option>
-                  {REEKSEN.map((reeks) => (
-                    <option value={slugify(reeks)}>{reeks}</option>
-                  ))}
-                </select>
-                <button type="submit" class="btn btn-primary">Open reeks →</button>
-              </form>
-            </div>
+            <form id="reeks-form" class="quick-reeks-bar" action="/reeksen" method="get">
+              <label for="reeks-select" class="nav-link" style="padding-left: 0;">
+                Reeks:
+              </label>
+              <select id="reeks-select" name="reeks" class="quick-reeks-select" aria-label="Kies een reeks">
+                <option value="">Alle reeksen overzicht</option>
+                {actueleReeksen.map((reeks) => (
+                  <option value={slugify(reeks)}>{reeks}</option>
+                ))}
+              </select>
+              <button type="submit" class="btn btn-primary">Open reeks →</button>
+              <a href="/reeksen" class="btn btn-ghost">Alle reeksen</a>
+            </form>
 
-            <div class="hero-actions">
-              <a href="/" class="btn btn-secondary">Home</a>
-              <a href="/reeksen" class="btn btn-secondary">Reeksen</a>
-              <a href="#over-matchpulse" class="btn btn-secondary">Basisinfo</a>
-            </div>
-
-            <div class="stats" aria-label="Kerngegevens">
-              <div class="stat-item">
-                <div class="stat-value">13</div>
-                <div class="stat-label">Antwerpse reeksen</div>
-              </div>
-              <div class="stat-item">
-                <div class="stat-value">Live sheet</div>
-                <div class="stat-label">Bijgewerkte standen &amp; kalender</div>
-              </div>
-              <div class="stat-item">
-                <div class="stat-value">Per speeldag</div>
-                <div class="stat-label">Snelle rondeswitch</div>
-              </div>
+            <div class="reeks-chips" aria-label="Snelle reeksen">
+              {actueleReeksen.map((reeks) => (
+                <a
+                  href={`/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`}
+                  class="reeks-chip"
+                >
+                  {reeks}
+                </a>
+              ))}
             </div>
           </div>
         </div>
       </section>
 
-      <section id="over-matchpulse" class="info-section">
+      {recenteUitslagen.length > 0 && (
+        <section class="section-block" aria-label="Recente uitslagen">
+          <div class="container">
+            <div class="section-header-inline">
+              <h2>Recente uitslagen</h2>
+              <span>Tik op een uitslag om de reeks te openen</span>
+            </div>
+
+            <div class="scores-strip">
+              {recenteUitslagen.map((item) => (
+                <a
+                  href={`/reeksen?reeks=${encodeURIComponent(item.slug)}`}
+                  class="score-card"
+                >
+                  <div class="score-card-top">
+                    <span class="score-card-reeks">{item.reeks}</span>
+                    {item.datum && <span>{item.datum}</span>}
+                  </div>
+                  <div class="score-card-match">
+                    <span class="score-teams">{item.thuis} — {item.uit}</span>
+                    <span class="score-value">{item.uitslag}</span>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section id="over-matchpulse" class="section-block">
         <div class="container">
-          <div class="section-heading">
-            <h2>Basisinfo over MatchPulse</h2>
-            <p>Wat je hier vindt en hoe het overzicht is opgebouwd.</p>
+          <div class="section-header-inline">
+            <h2>Waarom MatchPulse</h2>
+            <span>Snel, overzichtelijk en zonder rommel</span>
           </div>
 
           <div class="grid-3">
@@ -684,7 +825,7 @@ const teksten = {
         </div>
       </section>
 
-      <section id="spelregels-data" class="info-section">
+      <section id="spelregels-data" class="section-block">
         <div class="container">
           <div class="info-banner">
             <strong>{teksten.bannerTitel}</strong>
@@ -700,11 +841,14 @@ const teksten = {
         <div class="nav-links">
           <a href="/" class="nav-link">Home</a>
           <a href="/reeksen" class="nav-link">Reeksen</a>
+          <a href="#over-matchpulse" class="nav-link">Basisinfo</a>
         </div>
       </div>
     </footer>
 
     <script is:inline>
+      const STORAGE_KEY = "matchpulse_last_reeks";
+
       const brandHomeLink = document.getElementById("brand-home-link");
       if (brandHomeLink) {
         brandHomeLink.addEventListener("click", (event) => {
@@ -726,10 +870,52 @@ const teksten = {
         form.addEventListener("submit", (event) => {
           event.preventDefault();
           const chosen = select.value;
-          const target = chosen ? `/reeksen?reeks=${encodeURIComponent(chosen)}` : "/reeksen";
-          window.location.href = target;
+          if (chosen) {
+            try {
+              const selectedLabel = select.options[select.selectedIndex]?.textContent?.trim() || chosen;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug: chosen, label: selectedLabel }));
+            } catch {}
+            window.location.href = `/reeksen?reeks=${encodeURIComponent(chosen)}`;
+          } else {
+            window.location.href = "/reeksen";
+          }
         });
       }
+
+      // Laatst bekeken reeks tonen indien aanwezig
+      const recentPill = document.getElementById("recent-reeks-pill");
+      const recentName = document.getElementById("recent-reeks-name");
+      if (recentPill && recentName) {
+        try {
+          const savedRaw = localStorage.getItem(STORAGE_KEY);
+          if (savedRaw) {
+            const saved = JSON.parse(savedRaw);
+            if (saved && saved.slug && saved.label) {
+              recentName.textContent = saved.label;
+              recentPill.setAttribute("href", `/reeksen?reeks=${encodeURIComponent(saved.slug)}`);
+              recentPill.classList.add("visible");
+              if (select) {
+                select.value = saved.slug;
+              }
+            }
+          }
+        } catch {}
+      }
+
+      // Sla gekozen reeks op bij klik op reeks-link
+      document.querySelectorAll('a[href^="/reeksen?reeks="]').forEach((link) => {
+        link.addEventListener("click", () => {
+          try {
+            const href = link.getAttribute("href") || "";
+            const url = new URL(href, window.location.origin);
+            const slug = url.searchParams.get("reeks");
+            const label = link.textContent?.replace(/[›→]/g, "").trim();
+            if (slug) {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug, label: label || slug }));
+            }
+          } catch {}
+        });
+      });
 
       const dropdownContainer = document.getElementById("header-reeksen-dropdown");
       const toggleBtn = document.getElementById("header-reeksen-toggle");
