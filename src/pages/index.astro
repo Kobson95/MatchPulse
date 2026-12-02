@@ -1,8 +1,12 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { REEKSEN, loadMatchPulseData, pickField } from "../lib/sheets";
+import { loadMatchPulseData } from "../lib/sheets";
 
-function slugify(naam: string): string {
+const data = await loadMatchPulseData();
+const reeksen = data.reeksen ?? [];
+const standaardReeks = data.standaardReeks || reeksen[0] || "1e Provinciale Antwerpen";
+
+function slugifyServer(naam: string): string {
   return String(naam || "")
     .toLowerCase()
     .trim()
@@ -10,624 +14,269 @@ function slugify(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-let sheetTeksten: Record<string, string> = {};
-let actueleReeksen: string[] = [...REEKSEN];
-let recenteUitslagen: {
-  reeks: string;
-  slug: string;
-  thuis: string;
-  uit: string;
-  uitslag: string;
-  datum: string;
-}[] = [];
-
-try {
-  const data = await loadMatchPulseData();
-  if (data && data.homepageTeksten) {
-    sheetTeksten = data.homepageTeksten;
-  }
-  if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
-    actueleReeksen = data.reeksen;
-  }
-  if (data && Array.isArray(data.wedstrijden)) {
-    const gespeeld = data.wedstrijden
-      .map((row) => {
-        const reeks = pickField(
-          row,
-          ["reeks", "divisie", "competitie"],
-          data.standaardReeks || REEKSEN[0] || ""
-        ).trim();
-        const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
-        const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
-        const rawUitslag = pickField(row, ["uitslag", "score", "resultaat"], "").trim();
-        const gThuis = pickField(
-          row,
-          ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
-          ""
-        ).trim();
-        const gUit = pickField(
-          row,
-          ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
-          ""
-        ).trim();
-        const datum = pickField(row, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-        const uitslag =
-          rawUitslag || (gThuis !== "" && gUit !== "" ? `${gThuis} - ${gUit}` : "");
-        if (!thuis || !uit || !uitslag) return null;
-        return {
-          reeks,
-          slug: slugify(reeks),
-          thuis,
-          uit,
-          uitslag,
-          datum,
-        };
-      })
-      .filter((item): item is NonNullable<typeof item> => item !== null);
-
-    const gezienReeksen = new Set<string>();
-    const divers: typeof gespeeld = [];
-    for (let i = gespeeld.length - 1; i >= 0 && divers.length < 6; i--) {
-      const item = gespeeld[i];
-      if (!gezienReeksen.has(item.reeks)) {
-        gezienReeksen.add(item.reeks);
-        divers.push(item);
-      }
-    }
-    for (let i = gespeeld.length - 1; i >= 0 && divers.length < 6; i--) {
-      const item = gespeeld[i];
-      if (!divers.includes(item)) {
-        divers.push(item);
-      }
-    }
-    recenteUitslagen = divers;
-  }
-} catch {
-  // Gebruik fallback
-}
-
-function hp(sleutel: string, fallback: string): string {
-  const waarde = sheetTeksten[sleutel];
-  return waarde && waarde.trim() !== "" ? waarde.trim() : fallback;
-}
-
-const teksten = {
-  badge: hp("badge", "Provinciaal voetbal • Antwerpen"),
-  titel: hp("titel", "Alle standen en uitslagen op één plek."),
-  intro: hp(
-    "intro",
-    "Snel en overzichtelijk de rangschikkingen, speeldagen, kaarten en topschutters van de Antwerpse provinciale reeksen volgen — zonder afleiding."
-  ),
-  kaart1Titel: hp("kaart_1_titel", "Direct per reeks"),
-  kaart1Tekst: hp(
-    "kaart_1_tekst",
-    "Kies een reeks en bekijk meteen het klassement, de wedstrijden per speeldag, kaarten en topschutters."
-  ),
-  kaart2Titel: hp("kaart_2_titel", "Filter op club of speeldag"),
-  kaart2Tekst: hp(
-    "kaart_2_tekst",
-    "Schakel razendsnel tussen speeldagen of zoek gericht op een clubnaam om meteen de juiste info te vinden."
-  ),
-  kaart3Titel: hp("kaart_3_titel", "Gebouwd voor onderweg"),
-  kaart3Tekst: hp(
-    "kaart_3_tekst",
-    "Duidelijke tabellen, vormreeks en deelbare reekslinks op zowel iPhone als desktop."
-  ),
-  bannerTitel: hp("banner_titel", "Sortering & actualiteit"),
-  bannerTekst: hp(
-    "banner_tekst",
-    "Klassementen worden gesorteerd op Punten, gevolgd door Gewonnen (W), Doelsaldo (DS) en Doelpunten Voor (DV). Gegevens worden centraal beheerd en bijgewerkt."
-  ),
-};
+const defaultSlug = slugifyServer(standaardReeks);
 ---
 
 <BaseLayout
-  title="MatchPulse — Antwerpse Provinciale Reeksen"
-  reeksen={actueleReeksen}
+  title="MatchPulse — Antwerpse provinciale reeksen"
+  reeksen={reeksen}
   activePage="home"
+  showReeksSelect={false}
+  initialReeks={standaardReeks}
 >
-  <style slot="head">
-    .hero {
-      padding: 2rem 0 1.25rem;
+  <style is:global slot="head">
+    .home-main {
+      padding-top: 1.35rem;
+      padding-bottom: 2.5rem;
+      max-width: 820px;
+      margin: 0 auto;
     }
 
-    .hero-compact {
-      background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
+    .hero-card {
+      background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 18px;
+      border-radius: 16px;
       padding: 1.5rem;
-      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.25);
     }
 
-    .hero-top-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.65rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.75rem;
+    .hero-card h1 {
+      margin: 0 0 0.65rem;
+      font-size: clamp(1.45rem, 4.5vw, 2.05rem);
+      line-height: 1.18;
+      letter-spacing: -0.02em;
     }
 
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 0.28rem 0.72rem;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: #86efac;
-      font-size: 0.78rem;
-      font-weight: 700;
-    }
-
-    .recent-reeks-pill {
-      display: none;
-      align-items: center;
-      gap: 0.4rem;
-      padding: 0.28rem 0.72rem;
-      border-radius: 999px;
-      background: rgba(59, 130, 246, 0.14);
-      border: 1px solid rgba(96, 165, 250, 0.3);
-      color: #93c5fd;
-      font-size: 0.78rem;
-      font-weight: 700;
-    }
-
-    .recent-reeks-pill.visible {
-      display: inline-flex;
-    }
-
-    .recent-reeks-pill:hover {
-      background: rgba(59, 130, 246, 0.22);
-    }
-
-    h1 {
-      font-size: clamp(1.65rem, 3.5vw, 2.4rem);
-      line-height: 1.15;
-      letter-spacing: -0.025em;
-      margin-bottom: 0.55rem;
-      max-width: 24ch;
-    }
-
-    .hero-lead {
-      color: var(--text-muted);
+    .hero-card p {
+      margin: 0 0 1.35rem;
+      color: var(--muted);
       font-size: 0.96rem;
-      max-width: 64ch;
-      margin-bottom: 1.15rem;
+      line-height: 1.55;
     }
 
-    .quick-reeks-bar {
+    .reeks-picker-box {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
       display: flex;
-      align-items: center;
-      gap: 0.55rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.95rem;
+      flex-direction: column;
+      gap: 0.7rem;
     }
 
-    .quick-reeks-select {
-      flex: 1 1 250px;
-      padding: 0.65rem 0.85rem;
-      border-radius: 10px;
-      border: 1px solid rgba(148, 163, 184, 0.24);
-      background: var(--bg-elevated);
+    .reeks-picker-label {
+      font-size: 0.85rem;
+      font-weight: 700;
       color: var(--text);
-      font-size: 0.9rem;
+      letter-spacing: 0.01em;
+    }
+
+    .reeks-select-wrap {
+      position: relative;
+      width: 100%;
+    }
+
+    .reeks-home-select {
+      width: 100%;
+      height: 46px;
+      max-height: 46px;
+      padding: 0 2.5rem 0 0.85rem;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background-color: var(--bg);
+      color: var(--text);
+      font-size: 0.94rem;
       font-weight: 600;
+      line-height: 1.25;
+      appearance: none;
+      -webkit-appearance: none;
       cursor: pointer;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .reeks-home-select:focus {
       outline: none;
-    }
-
-    .quick-reeks-select:focus,
-    .quick-reeks-select:hover {
       border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
     }
 
-    .btn {
+    .reeks-select-chevron {
+      position: pointer-events-none;
+      pointer-events: none;
+      position: absolute;
+      right: 0.85rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 0.85rem;
+      line-height: 1;
+    }
+
+    .picker-actions {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.6rem;
+      align-items: center;
+      margin-top: 0.1rem;
+    }
+
+    .btn-primary-reeks {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 0.4rem;
-      padding: 0.65rem 1.05rem;
+      height: 44px;
+      padding: 0 1.1rem;
       border-radius: 10px;
-      font-weight: 700;
-      font-size: 0.88rem;
-      border: none;
-      cursor: pointer;
-      transition: background-color 0.18s ease, border-color 0.18s ease;
-      white-space: nowrap;
-    }
-
-    .btn-primary {
-      background: var(--accent);
+      background: #22c55e;
       color: #052e16;
+      font-weight: 800;
+      font-size: 0.92rem;
+      text-decoration: none;
+      border: 1px solid rgba(74, 222, 128, 0.5);
+      transition: background-color 0.15s ease, transform 0.12s ease;
     }
 
-    .btn-primary:hover {
-      background: var(--accent-hover);
+    .btn-primary-reeks:hover {
+      background: #4ade80;
     }
 
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-    }
-
-    .btn-ghost:hover {
-      color: var(--text);
-      border-color: rgba(148, 163, 184, 0.35);
-    }
-
-    .reeks-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.38rem;
-    }
-
-    .reeks-chip {
+    .btn-secondary-reeks {
       display: inline-flex;
       align-items: center;
-      padding: 0.32rem 0.65rem;
-      border-radius: 999px;
-      background: rgba(11, 16, 27, 0.55);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      font-size: 0.78rem;
-      font-weight: 600;
-      transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .reeks-chip:hover {
-      color: #86efac;
-      border-color: rgba(34, 197, 94, 0.45);
-      background: var(--accent-soft);
-    }
-
-    .section-block {
-      padding: 0.85rem 0 1.4rem;
-    }
-
-    .section-header-inline {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.75rem;
-    }
-
-    .section-header-inline h2 {
-      font-size: 1.15rem;
-      letter-spacing: -0.015em;
-    }
-
-    .section-header-inline span {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-    }
-
-    .scores-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-      gap: 0.65rem;
-    }
-
-    .score-card {
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.78rem 0.9rem;
-      transition: border-color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .score-card:hover {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(22, 32, 53, 0.95);
-    }
-
-    .score-card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      font-size: 0.72rem;
-      color: var(--text-muted);
-    }
-
-    .score-card-reeks {
-      color: #86efac;
+      justify-content: center;
+      height: 44px;
+      padding: 0 1rem;
+      border-radius: 10px;
+      background: #172033;
+      color: var(--text);
       font-weight: 700;
-    }
-
-    .score-card-match {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
       font-size: 0.88rem;
-      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid #334155;
+      transition: border-color 0.15s ease, color 0.15s ease;
     }
 
-    .score-teams {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .score-value {
-      flex-shrink: 0;
-      padding: 0.16rem 0.5rem;
-      border-radius: 6px;
-      background: var(--accent-soft);
+    .btn-secondary-reeks:hover {
+      border-color: var(--accent);
       color: #4ade80;
-      font-size: 0.82rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-      gap: 0.75rem;
-    }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 1.05rem 1.15rem;
-    }
-
-    .card h3 {
-      font-size: 0.98rem;
-      margin-bottom: 0.35rem;
-    }
-
-    .card p {
-      color: var(--text-muted);
-      font-size: 0.88rem;
-    }
-
-    .info-banner {
-      background: var(--bg-elevated);
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--accent);
-      border-radius: var(--radius);
-      padding: 1rem 1.2rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.3rem;
-    }
-
-    .info-banner strong {
-      font-size: 0.92rem;
-    }
-
-    .info-banner p {
-      color: var(--text-muted);
-      font-size: 0.88rem;
-    }
-
-    footer {
-      border-top: 1px solid var(--border);
-      padding: 1.15rem 0 calc(1.15rem + env(safe-area-inset-bottom));
-      color: var(--text-muted);
-      font-size: 0.84rem;
-    }
-
-    .footer-inner {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.65rem;
-    }
-
-    .footer-links {
-      display: flex;
-      align-items: center;
-      gap: 0.35rem;
-      flex-wrap: wrap;
     }
 
     @media (max-width: 640px) {
-      .hero {
-        padding: 1.1rem 0 0.85rem;
+      .home-main {
+        padding-top: 0.75rem;
+        padding-bottom: 1.5rem;
       }
-      .hero-compact {
-        padding: 1.1rem;
+
+      .hero-card {
+        padding: 1.05rem;
         border-radius: 14px;
       }
-      .quick-reeks-bar {
-        flex-direction: column;
-        align-items: stretch;
+
+      .hero-card h1 {
+        font-size: 1.38rem;
+        margin-bottom: 0.45rem;
       }
-      .quick-reeks-select,
-      .btn {
-        width: 100%;
+
+      .hero-card p {
+        font-size: 0.88rem;
+        line-height: 1.45;
+        margin-bottom: 0.95rem;
       }
-      .reeks-chips {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        padding-bottom: 0.2rem;
+
+      .reeks-picker-box {
+        padding: 0.75rem;
+        gap: 0.55rem;
+        border-radius: 10px;
       }
-      .reeks-chips::-webkit-scrollbar {
-        display: none;
+
+      .reeks-picker-label {
+        font-size: 0.8rem;
       }
-      .reeks-chip {
-        flex-shrink: 0;
+
+      .reeks-home-select {
+        height: 42px;
+        max-height: 42px;
+        font-size: 0.88rem;
+        padding: 0 2.2rem 0 0.75rem;
+        border-radius: 9px;
+      }
+
+      .picker-actions {
+        grid-template-columns: 1fr;
+        gap: 0.45rem;
+      }
+
+      .btn-primary-reeks,
+      .btn-secondary-reeks {
+        height: 40px;
+        font-size: 0.86rem;
+        border-radius: 9px;
       }
     }
   </style>
 
-  <section class="hero">
-    <div class="container">
-      <div class="hero-compact">
-        <div class="hero-top-meta">
-          <div class="badge">{teksten.badge}</div>
-          <a
-            href="/reeksen"
-            id="recent-reeks-pill"
-            class="recent-reeks-pill"
-            title="Ga verder met je laatst bekeken reeks"
-          >
-            <span>Laatst bekeken:</span>
-            <strong id="recent-reeks-name"></strong>
-            <span aria-hidden="true">→</span>
-          </a>
-        </div>
+  <div class="container home-main">
+    <section class="hero-card" aria-labelledby="home-title">
+      <h1 id="home-title">Alle standen en speeldagen op één plek.</h1>
+      <p>
+        Welkom op MatchPulse. Hier volg je overzichtelijk de competities,
+        rangschikkingen en speeldagen van de Antwerpse provinciale reeksen —
+        snel en duidelijk op zowel smartphone als desktop.
+      </p>
 
-        <h1>{teksten.titel}</h1>
-        <p class="hero-lead">{teksten.intro}</p>
-
-        <form id="reeks-form" class="quick-reeks-bar" action="/reeksen" method="get">
-          <label for="home-reeks-select" class="nav-pill-link" style="padding-left: 0;">
-            Reeks:
-          </label>
-          <select id="home-reeks-select" name="reeks" class="quick-reeks-select" aria-label="Kies een reeks">
-            <option value="">Alle reeksen overzicht</option>
-            {actueleReeksen.map((reeks) => (
-              <option value={slugify(reeks)}>{reeks}</option>
+      <div class="reeks-picker-box">
+        <label for="home-reeks-select" class="reeks-picker-label">Reeks:</label>
+        <div class="reeks-select-wrap">
+          <select id="home-reeks-select" class="reeks-home-select">
+            {reeksen.map((reeks) => (
+              <option value={reeks} selected={reeks === standaardReeks}>
+                {reeks}
+              </option>
             ))}
           </select>
-          <button type="submit" class="btn btn-primary">Open reeks →</button>
-          <a href="/reeksen" class="btn btn-ghost">Alle reeksen</a>
-        </form>
-
-        <div class="reeks-chips" aria-label="Snelle reeksen">
-          {actueleReeksen.map((reeks) => (
-            <a
-              href={`/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`}
-              class="reeks-chip"
-            >
-              {reeks}
-            </a>
-          ))}
-        </div>
-      </div>
-    </div>
-  </section>
-
-  {recenteUitslagen.length > 0 && (
-    <section class="section-block" aria-label="Recente uitslagen">
-      <div class="container">
-        <div class="section-header-inline">
-          <h2>Recente uitslagen</h2>
-          <span>Tik op een uitslag om de reeks te openen</span>
+          <span class="reeks-select-chevron" aria-hidden="true">▾</span>
         </div>
 
-        <div class="scores-strip">
-          {recenteUitslagen.map((item) => (
-            <a
-              href={`/reeksen?reeks=${encodeURIComponent(item.slug)}`}
-              class="score-card"
-            >
-              <div class="score-card-top">
-                <span class="score-card-reeks">{item.reeks}</span>
-                {item.datum && <span>{item.datum}</span>}
-              </div>
-              <div class="score-card-match">
-                <span class="score-teams">{item.thuis} — {item.uit}</span>
-                <span class="score-value">{item.uitslag}</span>
-              </div>
-            </a>
-          ))}
+        <div class="picker-actions">
+          <a
+            id="open-reeks-link"
+            href={`/reeksen?reeks=${encodeURIComponent(defaultSlug)}`}
+            class="btn-primary-reeks"
+          >
+            Open reeks →
+          </a>
+          <a href="/reeksen" class="btn-secondary-reeks">
+            Alle reeksen
+          </a>
         </div>
       </div>
     </section>
-  )}
-
-  <section id="over-matchpulse" class="section-block">
-    <div class="container">
-      <div class="section-header-inline">
-        <h2>Waarom MatchPulse</h2>
-        <span>Snel, overzichtelijk en zonder rommel</span>
-      </div>
-
-      <div class="grid-3">
-        <article class="card">
-          <h3>{teksten.kaart1Titel}</h3>
-          <p>{teksten.kaart1Tekst}</p>
-        </article>
-
-        <article class="card">
-          <h3>{teksten.kaart2Titel}</h3>
-          <p>{teksten.kaart2Tekst}</p>
-        </article>
-
-        <article class="card">
-          <h3>{teksten.kaart3Titel}</h3>
-          <p>{teksten.kaart3Tekst}</p>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <section id="spelregels-data" class="section-block">
-    <div class="container">
-      <div class="info-banner">
-        <strong>{teksten.bannerTitel}</strong>
-        <p>{teksten.bannerTekst}</p>
-      </div>
-    </div>
-  </section>
-
-  <footer>
-    <div class="container footer-inner">
-      <span>MatchPulse • Provinciaal voetbal Antwerpen</span>
-      <div class="footer-links">
-        <a href="/" class="nav-pill-link">Home</a>
-        <a href="/reeksen" class="nav-pill-link">Reeksen</a>
-        <a href="#over-matchpulse" class="nav-pill-link">Basisinfo</a>
-      </div>
-    </div>
-  </footer>
+  </div>
 
   <script is:inline>
     (function () {
-      const STORAGE_KEY = "matchpulse_last_reeks";
-      const form = document.getElementById("reeks-form");
-      const select = document.getElementById("home-reeks-select");
+      const selectEl = document.getElementById("home-reeks-select");
+      const openLinkEl = document.getElementById("open-reeks-link");
+      if (!selectEl || !openLinkEl) return;
 
-      if (form && select) {
-        form.addEventListener("submit", (event) => {
-          event.preventDefault();
-          const chosen = select.value;
-          if (chosen) {
-            try {
-              const selectedLabel =
-                select.options[select.selectedIndex]?.textContent?.trim() || chosen;
-              localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug: chosen, label: selectedLabel }));
-            } catch {}
-            window.location.href = `/reeksen?reeks=${encodeURIComponent(chosen)}`;
-          } else {
-            window.location.href = "/reeksen";
-          }
-        });
+      function slugify(naam) {
+        return String(naam || "")
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
       }
 
-      const recentPill = document.getElementById("recent-reeks-pill");
-      const recentName = document.getElementById("recent-reeks-name");
-      if (recentPill && recentName) {
-        try {
-          const savedRaw = localStorage.getItem(STORAGE_KEY);
-          if (savedRaw) {
-            const saved = JSON.parse(savedRaw);
-            if (saved && saved.slug && saved.label) {
-              recentName.textContent = saved.label;
-              recentPill.setAttribute("href", `/reeksen?reeks=${encodeURIComponent(saved.slug)}`);
-              recentPill.classList.add("visible");
-              if (select) {
-                select.value = saved.slug;
-              }
-            }
-          }
-        } catch {}
+      function updateLink() {
+        const slug = slugify(selectEl.value);
+        openLinkEl.href = slug
+          ? `/reeksen?reeks=${encodeURIComponent(slug)}`
+          : "/reeksen";
       }
+
+      selectEl.addEventListener("change", updateLink);
+      updateLink();
     })();
   </script>
 </BaseLayout>
