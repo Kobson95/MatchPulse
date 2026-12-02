@@ -609,7 +609,7 @@ const teksten = {
             </div>
             <div class="picker-btn-group">
               <button type="submit" class="btn btn-primary">Open reeks →</button>
-              <a href="/reeksen" class="btn btn-ghost">Alle reeksen</a>
+              <a href="/alle-reeksen" class="btn btn-ghost">Alle reeksen</a>
             </div>
           </form>
         </div>
@@ -697,7 +697,7 @@ const teksten = {
       <span>MatchPulse • Provinciaal voetbal Antwerpen</span>
       <div class="footer-links">
         <a href="/" class="nav-pill-link">Home</a>
-        <a href="/reeksen" class="nav-pill-link">Reeksen</a>
+        <a href="/alle-reeksen" class="nav-pill-link">Alle reeksen</a>
         <a href="#over-matchpulse" class="nav-pill-link">Basisinfo</a>
       </div>
     </div>
@@ -734,7 +734,7 @@ const teksten = {
             } catch {}
             window.location.href = `/reeksen?reeks=${encodeURIComponent(chosen)}`;
           } else {
-            window.location.href = "/reeksen";
+            window.location.href = "/alle-reeksen";
           }
         });
       }
