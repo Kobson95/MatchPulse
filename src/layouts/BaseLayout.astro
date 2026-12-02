@@ -1,0 +1,569 @@
+---
+import { REEKSEN, loadMatchPulseData } from "../lib/sheets";
+
+export interface Props {
+  title: string;
+  reeksen?: string[];
+  activePage?: "home" | "reeksen";
+  showReeksSelect?: boolean;
+  initialReeks?: string;
+  subHeaderHtml?: boolean;
+}
+
+function slugifyLayout(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+let resolvedReeksen: string[] = Array.isArray(Astro.props.reeksen) && Astro.props.reeksen.length > 0
+  ? Astro.props.reeksen
+  : [...REEKSEN];
+
+if (!Astro.props.reeksen) {
+  try {
+    const data = await loadMatchPulseData();
+    if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
+      resolvedReeksen = data.reeksen;
+    }
+  } catch {
+    // Gebruik fallback uit REEKSEN
+  }
+}
+
+const {
+  title,
+  activePage = "home",
+  showReeksSelect = false,
+  initialReeks = "",
+  subHeaderHtml = false,
+} = Astro.props;
+---
+
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>{title}</title>
+    <style is:global>
+      :root {
+        --bg: #0b101b;
+        --bg-elevated: #121a2b;
+        --bg-card: #162035;
+        --card: #111827;
+        --card-header: #172033;
+        --row-hover: rgba(34, 197, 94, 0.06);
+        --text: #f3f6fc;
+        --text-muted: #9fb0cc;
+        --muted: #94a3b8;
+        --accent: #22c55e;
+        --accent-hover: #16a34a;
+        --accent-soft: rgba(34, 197, 94, 0.14);
+        --border: rgba(148, 163, 184, 0.16);
+        --radius: 14px;
+        --max-width: 1080px;
+      }
+
+      *, *::before, *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      body {
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background:
+          radial-gradient(circle at top right, rgba(34, 197, 94, 0.11), transparent 40%),
+          radial-gradient(circle at top left, rgba(59, 130, 246, 0.1), transparent 44%),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow-x: clip;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .container {
+        width: 100%;
+        max-width: var(--max-width);
+        margin: 0 auto;
+        padding: 0 1.15rem;
+      }
+
+      header.topbar {
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: blur(10px);
+        background: rgba(11, 16, 27, 0.92);
+        position: sticky;
+        top: 0;
+        z-index: 30;
+      }
+
+      .topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        padding: 0.78rem 0;
+        flex-wrap: wrap;
+        position: relative;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.55rem;
+        font-weight: 800;
+        font-size: 1.15rem;
+        letter-spacing: -0.02em;
+        color: var(--accent);
+        flex-shrink: 0;
+      }
+
+      .brand:hover {
+        opacity: 0.88;
+      }
+
+      .brand-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 999px;
+        background: var(--accent);
+        box-shadow: 0 0 12px var(--accent);
+      }
+
+      .header-controls {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .nav-pill-link {
+        padding: 0.4rem 0.72rem;
+        border-radius: 999px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        border: 1px solid transparent;
+        transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+      }
+
+      .nav-pill-link:hover,
+      .nav-pill-link.active {
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .nav-dropdown {
+        position: relative;
+      }
+
+      .nav-dropdown-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.4rem 0.82rem;
+        border-radius: 999px;
+        border: 1px solid rgba(34, 197, 94, 0.45);
+        background: var(--accent);
+        color: #052e16;
+        font-weight: 700;
+        font-size: 0.84rem;
+        cursor: pointer;
+        transition: background-color 0.18s ease;
+      }
+
+      .nav-dropdown-btn:hover {
+        background: var(--accent-hover);
+      }
+
+      .nav-dropdown-btn--soft {
+        border-radius: 8px;
+        background: var(--accent-soft);
+        color: #4ade80;
+      }
+
+      .nav-dropdown-btn--soft:hover {
+        background: rgba(34, 197, 94, 0.22);
+      }
+
+      .nav-dropdown-btn[aria-expanded="true"] .chevron {
+        transform: rotate(180deg);
+      }
+
+      .chevron {
+        transition: transform 0.18s ease;
+        font-size: 0.75rem;
+      }
+
+      .nav-dropdown-menu {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: calc(100% + 0.45rem);
+        width: min(310px, calc(100vw - 2.3rem));
+        max-height: 60vh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        background: #101829;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 14px;
+        padding: 0.45rem;
+        box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+        z-index: 40;
+      }
+
+      .nav-dropdown-menu.open {
+        display: block;
+      }
+
+      .dropdown-all-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.55rem 0.72rem;
+        border-radius: 9px;
+        font-size: 0.84rem;
+        font-weight: 700;
+        color: #86efac;
+        background: var(--accent-soft);
+        margin-bottom: 0.3rem;
+      }
+
+      .dropdown-all-link:hover {
+        background: rgba(34, 197, 94, 0.22);
+      }
+
+      .dropdown-divider {
+        height: 1px;
+        background: var(--border);
+        margin: 0.3rem 0.35rem;
+      }
+
+      .dropdown-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.48rem 0.72rem;
+        border-radius: 9px;
+        font-size: 0.84rem;
+        color: var(--text);
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .dropdown-item:hover,
+      .dropdown-item.active {
+        background: rgba(34, 197, 94, 0.14);
+        color: #86efac;
+        font-weight: 600;
+      }
+
+      .header-select-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+
+      .header-select-wrap label {
+        font-size: 0.8rem;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      select#reeks-select {
+        min-width: 205px;
+        background: var(--bg-card);
+        color: var(--text);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        border-radius: 8px;
+        padding: 0.4rem 0.62rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      select#reeks-select:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+      }
+
+      .sub-header-slot {
+        margin-top: 0.55rem;
+      }
+
+      main.site-main {
+        flex: 1 0 auto;
+      }
+
+      .scroll-top-btn {
+        position: fixed;
+        right: 0.9rem;
+        bottom: calc(4.75rem + env(safe-area-inset-bottom));
+        z-index: 25;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.32rem;
+        padding: 0.5rem 0.78rem;
+        border-radius: 999px;
+        border: 1px solid rgba(34, 197, 94, 0.45);
+        background: rgba(17, 24, 39, 0.92);
+        color: #4ade80;
+        font-size: 0.78rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(8px);
+        transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.15s ease;
+      }
+
+      .scroll-top-btn.visible {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0);
+      }
+
+      .scroll-top-btn:hover {
+        background: var(--accent-soft);
+      }
+
+      @media (max-width: 640px) {
+        header.topbar {
+          padding: 0.25rem 0;
+        }
+        .topbar-inner {
+          padding: 0.55rem 0;
+        }
+        .brand {
+          font-size: 1.1rem;
+        }
+        .nav-pill-link {
+          padding: 0.34rem 0.56rem;
+          font-size: 0.8rem;
+        }
+        .nav-dropdown {
+          position: static;
+        }
+        .nav-dropdown-menu {
+          left: 0;
+          right: 0;
+          top: 100%;
+          width: auto;
+          max-width: 100%;
+          max-height: 54vh;
+        }
+        .header-select-wrap {
+          width: 100%;
+        }
+        select#reeks-select {
+          flex: 1;
+          min-width: 0;
+        }
+      }
+    </style>
+    <slot name="head" />
+  </head>
+  <body id="top">
+    <header class="topbar">
+      <div class="container">
+        <div class="topbar-inner">
+          <a href="/" id="brand-home-link" class="brand" title="Terug naar de homepage">
+            {activePage === "home" && <span class="brand-dot" aria-hidden="true"></span>}
+            <span>MatchPulse</span>
+          </a>
+
+          <div class="header-controls">
+            <a
+              href="/"
+              class={activePage === "home" ? "nav-pill-link active" : "nav-pill-link"}
+            >
+              Home
+            </a>
+
+            {activePage === "home" ? (
+              <a href="#over-matchpulse" class="nav-pill-link">Basisinfo</a>
+            ) : (
+              <a href="/" class="nav-pill-link">Overzicht</a>
+            )}
+
+            <div class="nav-dropdown" id="shared-reeksen-dropdown">
+              <button
+                type="button"
+                class={
+                  activePage === "reeksen"
+                    ? "nav-dropdown-btn nav-dropdown-btn--soft"
+                    : "nav-dropdown-btn"
+                }
+                id="shared-reeksen-toggle"
+                aria-expanded="false"
+                aria-controls="shared-reeksen-menu"
+              >
+                <span>Reeksen</span>
+                <span class="chevron" aria-hidden="true">▾</span>
+              </button>
+
+              <div
+                class="nav-dropdown-menu"
+                id="shared-reeksen-menu"
+                role="menu"
+                aria-label="Kies een reeks"
+              >
+                <a href="/reeksen" class="dropdown-all-link" role="menuitem">
+                  <span>Alle reeksen overzicht</span>
+                  <span aria-hidden="true">→</span>
+                </a>
+                <div class="dropdown-divider"></div>
+                {resolvedReeksen.map((reeks) => {
+                  const reeksSlug = slugifyLayout(reeks);
+                  const isCurrent = activePage === "reeksen" && reeks === initialReeks;
+                  return (
+                    <a
+                      href={`/reeksen?reeks=${encodeURIComponent(reeksSlug)}`}
+                      class={isCurrent ? "dropdown-item active" : "dropdown-item"}
+                      data-reeks-slug={reeksSlug}
+                      data-reeks-name={reeks}
+                      role="menuitem"
+                    >
+                      <span>{reeks}</span>
+                      <span aria-hidden="true">›</span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+
+            {showReeksSelect && (
+              <div class="header-select-wrap">
+                <label for="reeks-select">Reeks:</label>
+                <select id="reeks-select" aria-label="Kies een reeks" autocomplete="off">
+                  {resolvedReeksen.map((reeks) => (
+                    <option value={reeks} selected={reeks === initialReeks}>
+                      {reeks}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {subHeaderHtml && (
+          <div class="sub-header-slot">
+            <slot name="sub-header" />
+          </div>
+        )}
+      </div>
+    </header>
+
+    <main class="site-main">
+      <slot />
+    </main>
+
+    <button
+      type="button"
+      id="scroll-top-btn"
+      class="scroll-top-btn"
+      aria-label="Terug naar boven"
+    >
+      <span aria-hidden="true">↑</span>
+      <span>Top</span>
+    </button>
+
+    <script is:inline>
+      (function () {
+        const STORAGE_KEY = "matchpulse_last_reeks";
+
+        const brandLink = document.getElementById("brand-home-link");
+        if (brandLink) {
+          brandLink.addEventListener("click", (event) => {
+            const isHome =
+              window.location.pathname === "/" || window.location.pathname === "/index.html";
+            if (isHome && !window.location.search) {
+              event.preventDefault();
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }
+          });
+        }
+
+        document.querySelectorAll('a[href^="/reeksen?reeks="]').forEach((link) => {
+          link.addEventListener("click", () => {
+            try {
+              const href = link.getAttribute("href") || "";
+              const url = new URL(href, window.location.origin);
+              const slug = url.searchParams.get("reeks");
+              const label =
+                link.getAttribute("data-reeks-name") ||
+                link.textContent?.replace(/[›→]/g, "").trim() ||
+                slug;
+              if (slug) {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug, label }));
+              }
+            } catch {}
+          });
+        });
+
+        const dropdownContainer = document.getElementById("shared-reeksen-dropdown");
+        const toggleBtn = document.getElementById("shared-reeksen-toggle");
+        const menu = document.getElementById("shared-reeksen-menu");
+
+        if (dropdownContainer && toggleBtn && menu) {
+          function closeMenu() {
+            menu.classList.remove("open");
+            toggleBtn.setAttribute("aria-expanded", "false");
+          }
+
+          toggleBtn.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const isOpen = menu.classList.toggle("open");
+            toggleBtn.setAttribute("aria-expanded", String(isOpen));
+          });
+
+          document.addEventListener("click", (event) => {
+            if (!dropdownContainer.contains(event.target)) {
+              closeMenu();
+            }
+          });
+
+          document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") {
+              closeMenu();
+            }
+          });
+        }
+
+        const scrollTopBtn = document.getElementById("scroll-top-btn");
+        if (scrollTopBtn) {
+          window.addEventListener(
+            "scroll",
+            () => {
+              scrollTopBtn.classList.toggle("visible", window.scrollY > 520);
+            },
+            { passive: true }
+          );
+
+          scrollTopBtn.addEventListener("click", () => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>
