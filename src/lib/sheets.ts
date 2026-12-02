@@ -6,6 +6,25 @@ export interface SheetUrls {
   homepage: string;
 }
 
+export interface PloegCoords {
+  naam: string;
+  reeks: string;
+  adres: string;
+  lat: number | null;
+  lng: number | null;
+}
+
+export interface VerrijkteWedstrijd {
+  reeks: string;
+  datum: string;
+  speeldag: number;
+  thuis: string;
+  uit: string;
+  goalsThuis: number | null;
+  goalsUit: number | null;
+  gespeeld: boolean;
+}
+
 export const REEKSEN = [
   "1e Provinciale Antwerpen",
   "2e Provinciale A Antwerpen",
@@ -58,7 +77,7 @@ function parseCsvRows(csvText: string): string[][] {
       }
     } else if (char === '"') {
       inQuotes = true;
-    } else if (char === ",") {
+    } else if (char === "," && !inQuotes) {
       row.push(cell.trim());
       cell = "";
     } else if (char === "\n" || (char === "\r" && nextChar === "\n")) {
@@ -143,10 +162,86 @@ export function parseKeyValueRows(
   return map;
 }
 
-function toNumber(val: string, fallback = 0): number {
+export function toNumber(val: unknown, fallback = 0): number {
   const cleaned = String(val ?? "").replace(",", ".").trim();
+  if (!cleaned || cleaned.toUpperCase() === "NIET GEVONDEN") return fallback;
   const parsed = Number(cleaned);
   return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+export function parseCoord(val: unknown): number | null {
+  const cleaned = String(val ?? "").replace(",", ".").trim();
+  if (!cleaned || cleaned.toUpperCase() === "NIET GEVONDEN") return null;
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseOptionalInt(waarde: string): number | null {
+  const trimmed = String(waarde ?? "").trim();
+  if (trimmed === "") return null;
+  const num = Number(trimmed.replace(",", "."));
+  return Number.isInteger(num) ? num : null;
+}
+
+export function toPloegCoords(record: Record<string, string>): PloegCoords {
+  return {
+    naam: pickField(record, ["ploeg", "team", "naam"], "").trim(),
+    reeks: pickField(record, ["reeks", "divisie", "competitie"], "").trim(),
+    adres: pickField(record, ["adres", "address"], "").trim(),
+    lat: parseCoord(pickField(record, ["lat", "latitude", "breedtegraad"], "")),
+    lng: parseCoord(pickField(record, ["lng", "lon", "longitude", "lengtegraad"], "")),
+  };
+}
+
+export function verrijkWedstrijdenMetSpeeldag(
+  records: Record<string, string>[]
+): VerrijkteWedstrijd[] {
+  const datumsPerReeks = new Map<string, string[]>();
+
+  for (const r of records) {
+    const reeks = pickField(r, ["reeks", "divisie", "competitie"], "").trim();
+    const datum = pickField(r, ["datum", "date"], "").trim();
+    if (!reeks || !datum) continue;
+
+    if (!datumsPerReeks.has(reeks)) {
+      datumsPerReeks.set(reeks, []);
+    }
+    const lijst = datumsPerReeks.get(reeks)!;
+    if (!lijst.includes(datum)) {
+      lijst.push(datum);
+    }
+  }
+
+  return records
+    .map((r) => {
+      const reeks = pickField(r, ["reeks", "divisie", "competitie"], "").trim();
+      const datum = pickField(r, ["datum", "date"], "").trim();
+      const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "").trim();
+      const uit = pickField(r, ["uit", "uitploeg", "away"], "").trim();
+
+      const goalsThuis = parseOptionalInt(
+        pickField(r, ["goals thuis", "thuisscore", "goals_thuis"], "")
+      );
+      const goalsUit = parseOptionalInt(
+        pickField(r, ["goals uit", "uitscore", "goals_uit"], "")
+      );
+
+      const speeldagLijst = datumsPerReeks.get(reeks) ?? [];
+      const speeldagIndex = speeldagLijst.indexOf(datum);
+      const speeldag = speeldagIndex >= 0 ? speeldagIndex + 1 : 0;
+
+      return {
+        reeks,
+        datum,
+        speeldag,
+        thuis,
+        uit,
+        goalsThuis,
+        goalsUit,
+        gespeeld: goalsThuis !== null && goalsUit !== null,
+      };
+    })
+    .filter((w) => w.thuis !== "" && w.uit !== "");
 }
 
 export function filterByReeks(
