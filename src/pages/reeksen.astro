@@ -297,6 +297,69 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         color: var(--text);
         border-color: var(--accent);
       }
+
+      /* Clubzoekfilter balk */
+      .filter-toolbar {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 0.8rem 1rem;
+        margin-bottom: 1.35rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+      .club-search-wrap {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex: 1 1 280px;
+      }
+      .club-search-wrap label {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      input#club-search {
+        flex: 1;
+        min-width: 180px;
+        background: var(--bg);
+        color: var(--text);
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.9rem;
+      }
+      input#club-search:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+        border-color: var(--accent);
+      }
+      .clear-filter-btn {
+        background: var(--card-header);
+        color: var(--text);
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 0.48rem 0.75rem;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .clear-filter-btn:hover {
+        border-color: var(--accent);
+        color: #4ade80;
+      }
+      .clear-filter-btn.hidden {
+        display: none;
+      }
+      .filter-status {
+        font-size: 0.82rem;
+        color: var(--muted);
+      }
+
       section {
         background: var(--card);
         border: 1px solid var(--border);
@@ -548,6 +611,26 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
     </header>
 
     <main class="wrap">
+      <div class="filter-toolbar" role="search" aria-label="Filter op clubnaam">
+        <div class="club-search-wrap">
+          <label for="club-search">Club:</label>
+          <input
+            type="search"
+            id="club-search"
+            placeholder="Zoek op clubnaam..."
+            autocomplete="off"
+          />
+          <button
+            type="button"
+            id="clear-club-filter"
+            class="clear-filter-btn hidden"
+          >
+            Wissen
+          </button>
+        </div>
+        <span id="club-filter-status" class="filter-status">Alle clubs zichtbaar</span>
+      </div>
+
       <section id="standen">
         <div class="section-head">
           <h2>Standen — <span data-reeks-titel>{initialReeks}</span></h2>
@@ -782,6 +865,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       const dropdownToggle = document.getElementById("reeksen-nav-toggle");
       const dropdownMenu = document.getElementById("reeksen-nav-menu");
       const dropdownItems = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-reeks-choice]"));
+      const clubSearchEl = document.getElementById("club-search") as HTMLInputElement | null;
+      const clearFilterBtn = document.getElementById("clear-club-filter") as HTMLButtonElement | null;
+      const filterStatusEl = document.getElementById("club-filter-status");
+
+      let huidigeReeks = allData.standaardReeks || "";
+      let clubZoekterm = "";
 
       const NL_MAANDEN_CLIENT: Record<string, number> = {
         januari: 0,
@@ -827,6 +916,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const cleaned = String(val ?? "").replace(",", ".").trim();
         const parsed = Number(cleaned);
         return Number.isFinite(parsed) ? parsed : fallback;
+      }
+
+      function matchesClubQuery(query: string, ...names: string[]): boolean {
+        const q = query.trim().toLowerCase();
+        if (!q) return true;
+        return names.some((n) => String(n ?? "").toLowerCase().includes(q));
       }
 
       function parseDatumMsClient(datumStr: string): number {
@@ -915,19 +1010,45 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         return filtered;
       }
 
-      function renderStanden(reeks: string) {
-        const container = document.querySelector('[data-container="standen"]');
-        if (!container) return;
-        const rows = filterRecords(allData.ploegen, reeks, "ploegen");
+      function updateFilterUi(standCount: number, matchCount: number) {
+        const trimmed = clubZoekterm.trim();
+        if (clearFilterBtn) {
+          clearFilterBtn.classList.toggle("hidden", trimmed === "");
+        }
+        if (filterStatusEl) {
+          if (!trimmed) {
+            filterStatusEl.textContent = "Alle clubs zichtbaar";
+          } else {
+            filterStatusEl.textContent = `${standCount} standrij${standCount === 1 ? "" : "en"} • ${matchCount} wedstrijd${matchCount === 1 ? "" : "en"} voor "${trimmed}"`;
+          }
+        }
+      }
 
-        if (!rows.length) {
+      function renderStanden(reeks: string, clubQuery = ""): number {
+        const container = document.querySelector('[data-container="standen"]');
+        if (!container) return 0;
+        const allRows = filterRecords(allData.ploegen, reeks, "ploegen");
+
+        if (!allRows.length) {
           container.innerHTML = `<p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>`;
-          return;
+          return 0;
         }
 
-        const body = rows
-          .map((r, i) => {
-            const rang = i + 1;
+        const indexedRows = allRows.map((r, i) => ({ row: r, rang: i + 1 }));
+        const visibleRows = indexedRows.filter(({ row }) =>
+          matchesClubQuery(
+            clubQuery,
+            pickFieldClient(row, ["ploeg", "team", "naam"], Object.values(row)[1] ?? "")
+          )
+        );
+
+        if (!visibleRows.length) {
+          container.innerHTML = `<p class="empty">Geen clubs gevonden voor "${escapeHtml(clubQuery.trim())}" in het klassement.</p>`;
+          return 0;
+        }
+
+        const body = visibleRows
+          .map(({ row: r, rang }) => {
             const rangClass = rang === 1 ? "rang-pill rang-top" : "rang-pill";
             const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? ""));
             const g = escapeHtml(pickFieldClient(r, ["g", "gs", "gespeeld"], "0"));
@@ -969,19 +1090,21 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           </tr></thead>
           <tbody>${body}</tbody>
         </table></div>`;
+
+        return visibleRows.length;
       }
 
-      function renderWedstrijden(reeks: string) {
+      function renderWedstrijden(reeks: string, clubQuery = ""): number {
         const container = document.querySelector('[data-container="wedstrijden"]');
         const metaEl = document.querySelector<HTMLElement>("[data-speeldag-info]");
-        if (!container) return;
+        if (!container) return 0;
 
         const rows = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
 
         if (!rows.length) {
           if (metaEl) metaEl.textContent = "";
           container.innerHTML = `<p class="empty">Nog geen wedstrijden beschikbaar voor deze reeks.</p>`;
-          return;
+          return 0;
         }
 
         const uniekeDatums = [
@@ -1022,6 +1145,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           metaEl.textContent = `${actieveGroep.titel} • ${actieveGroep.datum}`;
         }
 
+        let activeVisibleMatches = 0;
+
         const knoppenHtml = groepen
           .map((g) => {
             const activeClass = g.id === actieveGroep.id ? "sd-btn active" : "sd-btn";
@@ -1032,7 +1157,26 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const panelsHtml = groepen
           .map((g) => {
             const hiddenClass = g.id === actieveGroep.id ? "table-wrap sd-panel" : "table-wrap sd-panel hidden";
-            const rowsHtml = g.matchen
+            const filteredMatchen = g.matchen.filter((r) =>
+              matchesClubQuery(
+                clubQuery,
+                pickFieldClient(r, ["thuis", "thuisploeg", "home"], ""),
+                pickFieldClient(r, ["uit", "uitploeg", "away"], "")
+              )
+            );
+
+            if (g.id === actieveGroep.id) {
+              activeVisibleMatches = filteredMatchen.length;
+            }
+
+            if (!filteredMatchen.length) {
+              const legeTekst = clubQuery.trim()
+                ? `Geen wedstrijden gevonden voor "${escapeHtml(clubQuery.trim())}" op deze speeldag.`
+                : "Geen wedstrijden op deze speeldag.";
+              return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">${legeTekst}</p></div>`;
+            }
+
+            const rowsHtml = filteredMatchen
               .map((r) => {
                 const datum = escapeHtml(pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-"));
                 const thuis = escapeHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
@@ -1077,12 +1221,24 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           btn.addEventListener("click", () => {
             const targetId = btn.dataset.sdTarget;
             sdBtns.forEach((b) => b.classList.toggle("active", b === btn));
-            sdPanels.forEach((p) => p.classList.toggle("hidden", p.dataset.sdPanel !== targetId));
+            sdPanels.forEach((p) => {
+              const isMatch = p.dataset.sdPanel === targetId;
+              p.classList.toggle("hidden", !isMatch);
+              if (isMatch) {
+                const visibleRowCount = p.querySelectorAll("tbody tr").length;
+                updateFilterUi(
+                  document.querySelectorAll('[data-container="standen"] tbody tr').length,
+                  visibleRowCount
+                );
+              }
+            });
             if (metaEl && btn.dataset.sdInfo) {
               metaEl.textContent = btn.dataset.sdInfo;
             }
           });
         });
+
+        return activeVisibleMatches;
       }
 
       function renderKaarten(reeks: string) {
@@ -1169,7 +1325,14 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         );
       }
 
+      function refreshFilteredSections() {
+        const standCount = renderStanden(huidigeReeks, clubZoekterm);
+        const matchCount = renderWedstrijden(huidigeReeks, clubZoekterm);
+        updateFilterUi(standCount, matchCount);
+      }
+
       function applyReeks(reeks: string, syncUrl = true) {
+        huidigeReeks = reeks;
         titelEls.forEach((el) => {
           el.textContent = reeks;
         });
@@ -1189,10 +1352,25 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
         }
 
-        renderStanden(reeks);
-        renderWedstrijden(reeks);
+        refreshFilteredSections();
         renderKaarten(reeks);
         renderTopschutters(reeks);
+      }
+
+      if (clubSearchEl) {
+        clubSearchEl.addEventListener("input", () => {
+          clubZoekterm = clubSearchEl.value;
+          refreshFilteredSections();
+        });
+      }
+
+      if (clearFilterBtn && clubSearchEl) {
+        clearFilterBtn.addEventListener("click", () => {
+          clubSearchEl.value = "";
+          clubZoekterm = "";
+          refreshFilteredSections();
+          clubSearchEl.focus();
+        });
       }
 
       const initialUrlParams = new URLSearchParams(window.location.search);
