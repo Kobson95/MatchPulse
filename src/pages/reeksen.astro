@@ -1150,9 +1150,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
 
             const heeftUitslagen = matchen.some((m) => {
-              const gt = pickFieldClient(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-              const gu = pickFieldClient(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-              const raw = pickFieldClient(m, ["uitslag", "score", "resultaat"], "").trim();
+              const gt = pickField(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
+              const gu = pickField(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
+              const raw = pickField(m, ["uitslag", "score", "resultaat"], "").trim();
               return raw !== "" || (gt !== "" && gu !== "");
             });
 
