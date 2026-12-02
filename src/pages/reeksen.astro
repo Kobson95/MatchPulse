@@ -39,7 +39,6 @@ function parseDatumMs(datumStr: string): number {
     }
   }
 
-  // Voorbeeld: "30 augustus 2026" (eventueel met weekdag ervoor, bv. "zaterdag 30 augustus 2026")
   const woorden = raw.replace(/,/g, "").split(/\s+/);
   for (let i = 0; i < woorden.length; i++) {
     const maandIndex = NL_MAANDEN[woorden[i]];
@@ -122,7 +121,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         --accent-soft: rgba(34, 197, 94, 0.14);
         --border: #243044;
       }
-      * {
+      *, *::before, *::after {
         box-sizing: border-box;
       }
       body {
@@ -139,7 +138,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         padding: 0.9rem 0;
         position: sticky;
         top: 0;
-        z-index: 20;
+        z-index: 30;
       }
       .wrap {
         max-width: 1080px;
@@ -156,12 +155,96 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         justify-content: space-between;
         gap: 0.75rem;
         flex-wrap: wrap;
+        position: relative;
       }
-      .brand {
+      a.brand {
+        text-decoration: none;
         font-size: 1.4rem;
         font-weight: 800;
         letter-spacing: -0.02em;
         color: var(--accent);
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+      }
+      a.brand:hover {
+        opacity: 0.88;
+      }
+      .header-right {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+      }
+      .home-link {
+        text-decoration: none;
+        color: var(--text);
+        background: var(--card);
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 0.48rem 0.8rem;
+        font-size: 0.86rem;
+        font-weight: 600;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+      .home-link:hover {
+        border-color: var(--accent);
+        background: var(--card-header);
+      }
+      .nav-dropdown {
+        position: relative;
+      }
+      .nav-dropdown-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.48rem 0.85rem;
+        border-radius: 8px;
+        border: 1px solid rgba(34, 197, 94, 0.45);
+        background: var(--accent-soft);
+        color: #4ade80;
+        font-weight: 700;
+        font-size: 0.86rem;
+        cursor: pointer;
+      }
+      .nav-dropdown-btn:hover {
+        background: rgba(34, 197, 94, 0.22);
+      }
+      .nav-dropdown-menu {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: calc(100% + 0.45rem);
+        width: min(290px, calc(100vw - 2rem));
+        max-height: 70vh;
+        overflow-y: auto;
+        background: var(--card);
+        border: 1px solid #334155;
+        border-radius: 10px;
+        padding: 0.4rem;
+        box-shadow: 0 16px 35px rgba(0, 0, 0, 0.45);
+        z-index: 40;
+      }
+      .nav-dropdown-menu.open {
+        display: block;
+      }
+      .dropdown-item-btn {
+        display: flex;
+        width: 100%;
+        text-align: left;
+        background: transparent;
+        border: none;
+        color: var(--text);
+        padding: 0.5rem 0.7rem;
+        border-radius: 7px;
+        font-size: 0.88rem;
+        cursor: pointer;
+      }
+      .dropdown-item-btn:hover,
+      .dropdown-item-btn.active {
+        background: var(--accent-soft);
+        color: #4ade80;
+        font-weight: 600;
       }
       .reeks-select-wrap {
         display: flex;
@@ -181,13 +264,13 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       select#reeks-select {
         flex: 1;
-        min-width: 245px;
+        min-width: 225px;
         background: var(--card);
         color: var(--text);
         border: 1px solid #334155;
         border-radius: 8px;
-        padding: 0.52rem 0.75rem;
-        font-size: 0.92rem;
+        padding: 0.48rem 0.7rem;
+        font-size: 0.9rem;
         cursor: pointer;
       }
       select#reeks-select:focus {
@@ -408,20 +491,50 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
     </style>
   </head>
-  <body>
+  <body id="top">
     <header>
       <div class="wrap">
         <div class="top-bar">
-          <div class="brand">MatchPulse</div>
-          <div class="reeks-select-wrap">
-            <label for="reeks-select">Reeks:</label>
-            <select id="reeks-select" aria-label="Kies een reeks">
-              {data.reeksen.map((reeks) => (
-                <option value={reeks} selected={reeks === initialReeks}>
-                  {reeks}
-                </option>
-              ))}
-            </select>
+          <a href="/" class="brand" title="Terug naar de homepage">MatchPulse</a>
+
+          <div class="header-right">
+            <a href="/" class="home-link">Home</a>
+
+            <div class="nav-dropdown" id="reeksen-nav-dropdown">
+              <button
+                type="button"
+                class="nav-dropdown-btn"
+                id="reeksen-nav-toggle"
+                aria-expanded="false"
+                aria-controls="reeksen-nav-menu"
+              >
+                <span>Reeksen</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div class="nav-dropdown-menu" id="reeksen-nav-menu" role="menu">
+                {data.reeksen.map((reeks) => (
+                  <button
+                    type="button"
+                    class={reeks === initialReeks ? "dropdown-item-btn active" : "dropdown-item-btn"}
+                    data-reeks-choice={reeks}
+                    role="menuitem"
+                  >
+                    {reeks}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div class="reeks-select-wrap">
+              <label for="reeks-select">Reeks:</label>
+              <select id="reeks-select" aria-label="Kies een reeks">
+                {data.reeksen.map((reeks) => (
+                  <option value={reeks} selected={reeks === initialReeks}>
+                    {reeks}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 
@@ -651,6 +764,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       id="matchpulse-data"
       set:html={JSON.stringify({
         standaardReeks: data.standaardReeks,
+        reeksen: data.reeksen,
         ploegen: data.ploegen,
         wedstrijden: data.wedstrijden,
         kaarten: data.kaarten,
@@ -664,6 +778,10 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
       const selectEl = document.getElementById("reeks-select") as HTMLSelectElement | null;
       const titelEls = Array.from(document.querySelectorAll<HTMLElement>("[data-reeks-titel]"));
+      const dropdownWrap = document.getElementById("reeksen-nav-dropdown");
+      const dropdownToggle = document.getElementById("reeksen-nav-toggle");
+      const dropdownMenu = document.getElementById("reeksen-nav-menu");
+      const dropdownItems = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-reeks-choice]"));
 
       const NL_MAANDEN_CLIENT: Record<string, number> = {
         januari: 0,
@@ -679,6 +797,14 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         november: 10,
         december: 11,
       };
+
+      function slugify(naam: string): string {
+        return String(naam || "")
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+      }
 
       function escapeHtml(value: string): string {
         return String(value ?? "")
@@ -914,56 +1040,50 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
                 const gUit = pickFieldClient(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
                 const isGespeeld = rawUitslag !== "" || (gThuis !== "" && gUit !== "");
-                const uitslagHtml = isGespeeld
-                  ? `<span class="score-pill">${escapeHtml(rawUitslag || `${gThuis} - ${gUit}`)}</span>`
-                  : `<span class="score-upcoming">vs</span>`;
+                const uitslagTekst = escapeHtml(rawUitslag || `${gThuis} - ${gUit}`);
                 const uit = escapeHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
 
                 return `<tr>
                   <td>${datum}</td>
                   <td class="col-team">${thuis}</td>
-                  <td class="col-center">${uitslagHtml}</td>
+                  <td class="col-center">${
+                    isGespeeld
+                      ? `<span class="score-pill">${uitslagTekst}</span>`
+                      : `<span class="score-upcoming">vs</span>`
+                  }</td>
                   <td class="col-team">${uit}</td>
                 </tr>`;
               })
               .join("");
 
-            return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}">
-              <table>
-                <thead><tr>
-                  <th>Datum</th>
-                  <th>Thuis</th>
-                  <th class="col-center">Uitslag</th>
-                  <th>Uit</th>
-                </tr></thead>
-                <tbody>${rowsHtml}</tbody>
-              </table>
-            </div>`;
+            return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><table>
+              <thead><tr>
+                <th>Datum</th>
+                <th>Thuis</th>
+                <th class="col-center">Uitslag</th>
+                <th>Uit</th>
+              </tr></thead>
+              <tbody>${rowsHtml}</tbody>
+            </table></div>`;
           })
           .join("");
 
         container.innerHTML = `<div class="speeldag-bar" role="tablist" aria-label="Kies een speeldag">${knoppenHtml}</div>${panelsHtml}`;
+
+        const sdBtns = Array.from(container.querySelectorAll<HTMLButtonElement>(".sd-btn"));
+        const sdPanels = Array.from(container.querySelectorAll<HTMLElement>(".sd-panel"));
+
+        sdBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const targetId = btn.dataset.sdTarget;
+            sdBtns.forEach((b) => b.classList.toggle("active", b === btn));
+            sdPanels.forEach((p) => p.classList.toggle("hidden", p.dataset.sdPanel !== targetId));
+            if (metaEl && btn.dataset.sdInfo) {
+              metaEl.textContent = btn.dataset.sdInfo;
+            }
+          });
+        });
       }
-
-      const wedstrijdenContainer = document.querySelector('[data-container="wedstrijden"]');
-      wedstrijdenContainer?.addEventListener("click", (event) => {
-        const target = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>("[data-sd-target]");
-        if (!target) return;
-
-        const panelId = target.dataset.sdTarget;
-        const infoTekst = target.dataset.sdInfo || "";
-
-        wedstrijdenContainer.querySelectorAll<HTMLButtonElement>("[data-sd-target]").forEach((btn) => {
-          btn.classList.toggle("active", btn === target);
-        });
-
-        wedstrijdenContainer.querySelectorAll<HTMLElement>("[data-sd-panel]").forEach((panel) => {
-          panel.classList.toggle("hidden", panel.dataset.sdPanel !== panelId);
-        });
-
-        const metaEl = document.querySelector<HTMLElement>("[data-speeldag-info]");
-        if (metaEl) metaEl.textContent = infoTekst;
-      });
 
       function renderKaarten(reeks: string) {
         const container = document.querySelector('[data-container="kaarten"]');
@@ -1016,12 +1136,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           .map((r) => {
             const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
             const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
-            const goals = escapeHtml(pickFieldClient(r, ["doelpunten", "goals", "treffers"], "0"));
+            const doelpunten = escapeHtml(pickFieldClient(r, ["doelpunten", "goals", "treffers"], "0"));
 
             return `<tr>
               <td class="col-team">${speler}</td>
               <td>${ploeg}</td>
-              <td class="col-right"><span class="pts-badge">${goals}</span></td>
+              <td class="col-right"><span class="pts-badge">${doelpunten}</span></td>
             </tr>`;
           })
           .join("");
@@ -1036,15 +1156,38 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         </table></div>`;
       }
 
-      function setActiveReeks(reeks: string) {
-        if (!reeks) return;
-        if (selectEl && selectEl.value !== reeks) {
-          selectEl.value = reeks;
-        }
+      function resolveReeksFromParam(param: string | null): string | null {
+        if (!param) return null;
+        const list: string[] = Array.isArray(allData.reeksen) ? allData.reeksen : [];
+        const rawLower = param.trim().toLowerCase();
+        const paramSlug = slugify(param);
+
+        return (
+          list.find(
+            (r) => r.trim().toLowerCase() === rawLower || slugify(r) === paramSlug
+          ) ?? null
+        );
+      }
+
+      function applyReeks(reeks: string, syncUrl = true) {
         titelEls.forEach((el) => {
           el.textContent = reeks;
         });
         document.title = `MatchPulse — ${reeks}`;
+
+        if (selectEl && selectEl.value !== reeks) {
+          selectEl.value = reeks;
+        }
+
+        dropdownItems.forEach((btn) => {
+          btn.classList.toggle("active", btn.dataset.reeksChoice === reeks);
+        });
+
+        if (syncUrl && window.history && window.history.replaceState) {
+          const url = new URL(window.location.href);
+          url.searchParams.set("reeks", slugify(reeks));
+          window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
+        }
 
         renderStanden(reeks);
         renderWedstrijden(reeks);
@@ -1052,7 +1195,54 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         renderTopschutters(reeks);
       }
 
-      selectEl?.addEventListener("change", () => setActiveReeks(selectEl.value));
+      const initialUrlParams = new URLSearchParams(window.location.search);
+      const matchedReeks = resolveReeksFromParam(initialUrlParams.get("reeks"));
+      const startReeks = matchedReeks || (selectEl && selectEl.value) || allData.standaardReeks;
+
+      applyReeks(startReeks, Boolean(matchedReeks));
+
+      if (selectEl) {
+        selectEl.addEventListener("change", () => {
+          applyReeks(selectEl.value, true);
+        });
+      }
+
+      function closeDropdown() {
+        if (dropdownMenu && dropdownToggle) {
+          dropdownMenu.classList.remove("open");
+          dropdownToggle.setAttribute("aria-expanded", "false");
+        }
+      }
+
+      if (dropdownToggle && dropdownMenu && dropdownWrap) {
+        dropdownToggle.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const isOpen = dropdownMenu.classList.toggle("open");
+          dropdownToggle.setAttribute("aria-expanded", String(isOpen));
+        });
+
+        dropdownItems.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const chosen = btn.dataset.reeksChoice;
+            if (chosen) {
+              applyReeks(chosen, true);
+            }
+            closeDropdown();
+          });
+        });
+
+        document.addEventListener("click", (event) => {
+          if (!dropdownWrap.contains(event.target as Node)) {
+            closeDropdown();
+          }
+        });
+
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            closeDropdown();
+          }
+        });
+      }
     </script>
   </body>
 </html>
