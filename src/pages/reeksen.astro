@@ -381,12 +381,39 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       font-weight: 700;
     }
 
-    /* Tabs-balk strak in de kaartheader-lijn zonder extra padding rond de algemene tabel */
+    #standen .klassement-switcher,
+    #standen .periode-panel[data-periode-panel="algemeen"],
+    #standen [data-container="standen"] {
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+    }
+
     #standen .klassement-tabs-bar {
       padding: 0.65rem 1rem;
       margin-bottom: 0;
       background: rgba(15, 23, 42, 0.55);
       border-bottom: 1px solid var(--border);
+    }
+
+    .algemeen-stand-head {
+      background: rgba(22, 32, 53, 0.72);
+      border-bottom: 1px solid var(--border);
+      padding: 0.68rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .algemeen-stand-head h3 {
+      margin: 0;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text);
     }
 
     #standen .periode-panel[data-periode-panel^="periode-"] {
@@ -450,56 +477,10 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       -webkit-overflow-scrolling: touch;
     }
 
-    #standen [data-container="standen"] table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.88rem;
-      font-variant-numeric: tabular-nums;
-    }
-
-    #standen [data-container="standen"] thead th {
-      background: rgba(15, 23, 42, 0.65);
-      color: var(--muted);
-      font-weight: 700;
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 0.68rem 0.85rem;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-      text-align: left;
-    }
-
-    #standen [data-container="standen"] thead th.col-center {
-      text-align: center;
-    }
-
-    #standen [data-container="standen"] thead th.col-right {
-      text-align: right;
-    }
-
-    #standen [data-container="standen"] tbody td {
-      padding: 0.66rem 0.85rem;
-      border-bottom: 1px solid rgba(36, 48, 68, 0.75);
-      white-space: nowrap;
-      vertical-align: middle;
-    }
-
-    #standen [data-container="standen"] tbody tr.stand-row-top {
-      background: rgba(34, 197, 94, 0.05);
-    }
-
-    #standen [data-container="standen"] tbody tr:last-child td {
-      border-bottom: none;
-    }
-
-    #standen [data-container="standen"] tbody tr:hover {
-      background: var(--row-hover);
-    }
-
     .reeksen-section table {
       width: 100%;
       border-collapse: collapse;
+      table-layout: auto;
       font-size: 0.88rem;
       font-variant-numeric: tabular-nums;
     }
@@ -525,18 +506,24 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       text-align: right;
     }
 
+    .reeksen-section tbody tr {
+      background: transparent;
+    }
+
     .reeksen-section tbody td {
       padding: 0.66rem 0.85rem;
       border-bottom: 1px solid rgba(36, 48, 68, 0.75);
       white-space: nowrap;
       vertical-align: middle;
+      background: transparent;
     }
 
     .reeksen-section tbody tr:last-child td {
       border-bottom: none;
     }
 
-    .reeksen-section tbody tr:hover {
+    .reeksen-section tbody tr:hover,
+    .reeksen-section tbody tr:hover td {
       background: var(--row-hover);
     }
 
@@ -550,7 +537,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
     .col-team {
       font-weight: 600;
-      min-width: 165px;
     }
 
     .form-pills {
@@ -732,6 +718,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       #standen .klassement-tabs-bar::-webkit-scrollbar {
         display: none;
       }
+      .algemeen-stand-head {
+        padding: 0.58rem 0.75rem;
+      }
+      .algemeen-stand-head h3 {
+        font-size: 0.88rem;
+      }
       #standen .periode-panel[data-periode-panel^="periode-"] {
         padding: 0.65rem 0.75rem 0.8rem;
       }
@@ -752,18 +744,14 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         padding: 0 0.45rem;
         font-size: 0.76rem;
       }
-      #standen [data-container="standen"] table,
       .reeksen-section table {
         font-size: 0.8rem;
       }
-      #standen [data-container="standen"] thead th,
-      #standen [data-container="standen"] tbody td,
       .reeksen-section thead th,
       .reeksen-section tbody td {
         padding: 0.54rem 0.5rem;
       }
       .col-team {
-        min-width: 0;
         white-space: normal;
         line-height: 1.25;
       }
@@ -808,6 +796,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         <h2>Standen — <span data-reeks-titel>{initialReeks}</span></h2>
       </div>
       <KlassementMetPeriodes periodes={initialPeriodes} reeksNaam={initialReeks}>
+        <div class="algemeen-stand-head">
+          <h3>Algemene stand — <span data-reeks-titel>{initialReeks}</span></h3>
+        </div>
         <div data-container="standen">
           {initialPloegen.length > 0 ? (
             <div class="table-wrap">
