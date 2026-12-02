@@ -1,6 +1,17 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { loadMatchPulseData, pickField, filterByReeks } from "../../lib/sheets";
+import {
+  loadMatchPulseData,
+  pickField,
+  filterByReeks,
+  toPloegCoords,
+  verrijkWedstrijdenMetSpeeldag,
+} from "../../lib/sheets";
+import {
+  bouwPloegenMap,
+  berekenKilometervreter,
+  controleerDerby,
+} from "../../lib/stats";
 
 function slugifyClub(naam: string): string {
   return String(naam || "")
@@ -134,6 +145,11 @@ const {
 
 const targetSlug = slugifyClub(Astro.params.slug ?? clubNaam);
 
+// Coördinaten-lookup voor Derby-radar & Kilometervreter
+const allePloegCoords = ploegenRows.map(toPloegCoords);
+const ploegenMap = bouwPloegenMap(allePloegCoords);
+const verrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(wedstrijdenRows);
+
 // Klassementpositie berekenen
 const reeksPloegen = filterByReeks(ploegenRows, clubReeks, "ploegen");
 const standIndex = reeksPloegen.findIndex(
@@ -166,6 +182,8 @@ const gespeeldeMatchen = clubWedstrijden
     if (eigenGoals > tegenGoals) resultaat = "W";
     else if (eigenGoals < tegenGoals) resultaat = "V";
 
+    const derby = controleerDerby(thuis, uit, ploegenMap);
+
     return {
       datum,
       thuis,
@@ -173,6 +191,7 @@ const gespeeldeMatchen = clubWedstrijden
       tegenstander,
       scoreLabel: score.label,
       resultaat,
+      derby,
     };
   })
   .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -187,6 +206,7 @@ const komendeMatchen = clubWedstrijden
 
     const isThuis = slugifyClub(thuis) === targetSlug;
     const tegenstander = isThuis ? uit : thuis;
+    const derby = controleerDerby(thuis, uit, ploegenMap);
 
     return {
       datum,
@@ -194,9 +214,22 @@ const komendeMatchen = clubWedstrijden
       uit,
       tegenstander,
       isThuis,
+      derby,
     };
   })
   .filter((item): item is NonNullable<typeof item> => item !== null);
+
+// Kilometervreter-statistieken op basis van verrijkte wedstrijden
+const kmStats = berekenKilometervreter(
+  clubNaam,
+  ploegenMap,
+  verrijkteWedstrijden
+);
+
+// Streekderby's van deze club (<= 8 km)
+const clubDerbys = [...gespeeldeMatchen, ...komendeMatchen]
+  .filter((m) => m.derby.isDerby && m.derby.km !== null)
+  .sort((a, b) => (a.derby.km ?? 999) - (b.derby.km ?? 999));
 
 // Vormreeks: laatste 5 gespeelde matchen
 const vormReeks = gespeeldeMatchen.slice(-5);
@@ -464,6 +497,89 @@ const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
       flex-wrap: wrap;
     }
 
+    .match-badges-right {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+
+    .derby-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.16rem 0.5rem;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fbbf24;
+      font-size: 0.74rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .km-metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .km-metric-box {
+      background: rgba(11, 16, 27, 0.45);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 0.8rem;
+    }
+
+    .km-metric-label {
+      display: block;
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 0.18rem;
+    }
+
+    .km-metric-val {
+      font-size: 1.02rem;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .km-extremes {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      font-size: 0.86rem;
+      color: var(--text-muted);
+    }
+
+    .km-extremes strong {
+      color: var(--text);
+    }
+
+    .derby-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    .derby-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      padding: 0.55rem 0.7rem;
+      border-radius: 9px;
+      background: rgba(11, 16, 27, 0.42);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      font-size: 0.88rem;
+      flex-wrap: wrap;
+    }
+
     .scorers-list {
       list-style: none;
       display: flex;
@@ -653,6 +769,10 @@ const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
         align-items: flex-start;
       }
 
+      .km-metrics-grid {
+        grid-template-columns: 1fr;
+      }
+
       .map-frame-wrap {
         height: 240px;
       }
@@ -766,7 +886,12 @@ const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
                       {vorigeWedstrijd.uit}
                     </a>
                   </span>
-                  <span class="score-pill">{vorigeWedstrijd.scoreLabel}</span>
+                  <span class="match-badges-right">
+                    {vorigeWedstrijd.derby.isDerby && vorigeWedstrijd.derby.km !== null && (
+                      <span class="derby-pill">Derby ({vorigeWedstrijd.derby.km} km)</span>
+                    )}
+                    <span class="score-pill">{vorigeWedstrijd.scoreLabel}</span>
+                  </span>
                 </div>
               ) : (
                 <p class="empty-msg">Nog geen gespeelde wedstrijd gevonden.</p>
@@ -795,8 +920,13 @@ const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
                       {volgendeWedstrijd.uit}
                     </a>
                   </span>
-                  <span class="score-upcoming">
-                    {volgendeWedstrijd.isThuis ? "Thuis" : "Uit"}
+                  <span class="match-badges-right">
+                    {volgendeWedstrijd.derby.isDerby && volgendeWedstrijd.derby.km !== null && (
+                      <span class="derby-pill">Derby ({volgendeWedstrijd.derby.km} km)</span>
+                    )}
+                    <span class="score-upcoming">
+                      {volgendeWedstrijd.isThuis ? "Thuis" : "Uit"}
+                    </span>
                   </span>
                 </div>
               ) : (
@@ -825,6 +955,70 @@ const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
             </ul>
           ) : (
             <p class="empty-msg">Nog geen topschutters geregistreerd voor deze club.</p>
+          )}
+        </div>
+      </section>
+    </div>
+
+    <div class="club-grid-2">
+      <section class="club-card" aria-label="Kilometervreter statistieken">
+        <div class="club-card-head">
+          <h2>Kilometervreter — {clubNaam}</h2>
+        </div>
+        <div class="club-card-body">
+          {kmStats.ritten.length > 0 ? (
+            <>
+              <div class="km-metrics-grid">
+                <div class="km-metric-box">
+                  <span class="km-metric-label">Totaal heen &amp; terug</span>
+                  <span class="km-metric-val">{kmStats.totaalHeenEnTerugKm} km</span>
+                </div>
+                <div class="km-metric-box">
+                  <span class="km-metric-label">Gem. enkele rit</span>
+                  <span class="km-metric-val">{kmStats.gemiddeldPerUitmatchKm} km</span>
+                </div>
+              </div>
+              <div class="km-extremes">
+                {kmStats.kortste && (
+                  <div>
+                    Kortste uitmatch:{" "}
+                    <strong>{kmStats.kortste.tegenstander}</strong> ({kmStats.kortste.kmEnkel} km enkel)
+                  </div>
+                )}
+                {kmStats.langste && (
+                  <div>
+                    Langste uitmatch:{" "}
+                    <strong>{kmStats.langste.tegenstander}</strong> ({kmStats.langste.kmEnkel} km enkel)
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <p class="empty-msg">
+              Nog geen afstandgegevens beschikbaar voor de uitwedstrijden van deze club.
+            </p>
+          )}
+        </div>
+      </section>
+
+      <section class="club-card" aria-label="Derby radar">
+        <div class="club-card-head">
+          <h2>Derby-radar (≤ 8 km)</h2>
+        </div>
+        <div class="club-card-body">
+          {clubDerbys.length > 0 ? (
+            <ul class="derby-list">
+              {clubDerbys.map((d) => (
+                <li class="derby-row">
+                  <span>
+                    <strong>{d.thuis}</strong> – <strong>{d.uit}</strong>
+                  </span>
+                  <span class="derby-pill">{d.derby.km} km</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p class="empty-msg">Geen streekderby's binnen 8 km gevonden voor deze club.</p>
           )}
         </div>
       </section>
@@ -890,6 +1084,7 @@ const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
                 const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "-");
                 const uit = pickField(r, ["uit", "uitploeg", "away"], "-");
                 const score = parseScorePair(r);
+                const derby = controleerDerby(thuis, uit, ploegenMap);
 
                 return (
                   <tr>
@@ -904,6 +1099,12 @@ const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
                         <span class="score-pill">{score.label}</span>
                       ) : (
                         <span class="score-upcoming">vs</span>
+                      )}
+                      {derby.isDerby && derby.km !== null && (
+                        <>
+                          {" "}
+                          <span class="derby-pill">{derby.km} km</span>
+                        </>
                       )}
                     </td>
                     <td>
