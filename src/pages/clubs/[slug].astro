@@ -53,6 +53,14 @@ function parseScorePair(
 }
 
 export async function getStaticPaths() {
+  const toSlug = (naam: string): string =>
+    String(naam || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+
   let reeksen: string[] = [];
   let ploegenRows: Record<string, string>[] = [];
   let wedstrijdenRows: Record<string, string>[] = [];
@@ -76,7 +84,7 @@ export async function getStaticPaths() {
     const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
     if (!naam) continue;
     const reeks = pickField(row, ["reeks", "divisie", "competitie"], standaardReeks).trim();
-    const slug = slugifyClub(naam);
+    const slug = toSlug(naam);
     if (slug && !clubMap.has(slug)) {
       clubMap.set(slug, { naam, reeks, slug });
     }
@@ -89,7 +97,7 @@ export async function getStaticPaths() {
 
     for (const naam of [thuis, uit]) {
       if (!naam) continue;
-      const slug = slugifyClub(naam);
+      const slug = toSlug(naam);
       if (slug && !clubMap.has(slug)) {
         clubMap.set(slug, { naam, reeks, slug });
       }
