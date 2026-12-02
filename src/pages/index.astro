@@ -709,14 +709,27 @@ const teksten = {
       const form = document.getElementById("reeks-form");
       const select = document.getElementById("home-reeks-select");
 
+      function normalizeLabel(rawLabel, fallbackSlug) {
+        let cleaned = String(rawLabel || "")
+          .replace(/laatst\s*bekeken\s*:?/gi, "")
+          .replace(/[›→]/g, "")
+          .trim();
+        if (!cleaned && fallbackSlug) {
+          cleaned = String(fallbackSlug).replace(/-/g, " ").trim();
+        }
+        return cleaned;
+      }
+
       if (form && select) {
         form.addEventListener("submit", (event) => {
           event.preventDefault();
           const chosen = select.value;
           if (chosen) {
             try {
-              const selectedLabel =
-                select.options[select.selectedIndex]?.textContent?.trim() || chosen;
+              const selectedLabel = normalizeLabel(
+                select.options[select.selectedIndex]?.textContent,
+                chosen
+              );
               localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug: chosen, label: selectedLabel }));
             } catch {}
             window.location.href = `/reeksen?reeks=${encodeURIComponent(chosen)}`;
@@ -733,8 +746,10 @@ const teksten = {
           const savedRaw = localStorage.getItem(STORAGE_KEY);
           if (savedRaw) {
             const saved = JSON.parse(savedRaw);
-            if (saved && saved.slug && saved.label) {
-              recentName.textContent = saved.label;
+            const cleanLabel = normalizeLabel(saved?.label, saved?.slug);
+            if (saved && saved.slug && cleanLabel) {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug: saved.slug, label: cleanLabel }));
+              recentName.textContent = cleanLabel;
               recentPill.setAttribute("href", `/reeksen?reeks=${encodeURIComponent(saved.slug)}`);
               recentPill.classList.add("visible");
               if (select) {
