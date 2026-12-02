@@ -99,6 +99,30 @@ function parseDatumMs(datumStr: string): number {
   return Number.isNaN(fallback) ? 0 : fallback;
 }
 
+function formatCompactDatumServer(datumStr: string): string {
+  const raw = String(datumStr ?? "").trim();
+  if (!raw) return "-";
+
+  const slashMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-]\d{2,4})?$/);
+  if (slashMatch) {
+    return `${slashMatch[1].padStart(2, "0")}/${slashMatch[2].padStart(2, "0")}`;
+  }
+
+  const woorden = raw.toLowerCase().replace(/,/g, "").split(/\s+/);
+  for (let i = 0; i < woorden.length; i++) {
+    const maandIndex = NL_MAANDEN[woorden[i]];
+    if (maandIndex !== undefined) {
+      const dag = Number(woorden[i - 1]);
+      if (dag) {
+        const korteMaand = woorden[i].slice(0, 3);
+        return `${dag} ${korteMaand}`;
+      }
+    }
+  }
+
+  return raw.length > 10 ? raw.slice(0, 10) : raw;
+}
+
 function parseScorePair(matchRow: Record<string, string>): [number, number] | null {
   const gtRaw = pickField(
     matchRow,
@@ -188,7 +212,7 @@ function groepeerPerSpeeldag(rows: Record<string, string>[]) {
     if (isVolledigeSpeeldag) speeldagTeller += 1;
 
     const id = `sd-${idx + 1}`;
-    const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : datum.slice(0, 6);
+    const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : formatCompactDatumServer(datum);
     const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
 
     const heeftUitslagen = matchen.some((m) => parseScorePair(m) !== null);
@@ -215,7 +239,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 <html lang="nl">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>MatchPulse — {initialReeks}</title>
     <style is:global>
       :root {
@@ -241,12 +265,13 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         background: var(--bg);
         color: var(--text);
         line-height: 1.45;
+        overflow-x: clip;
       }
       header {
-        background: rgba(2, 6, 23, 0.94);
+        background: rgba(2, 6, 23, 0.95);
         backdrop-filter: blur(8px);
         border-bottom: 1px solid var(--border);
-        padding: 0.9rem 0;
+        padding: 0.85rem 0;
         position: sticky;
         top: 0;
         z-index: 30;
@@ -257,26 +282,27 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         padding: 0 1rem;
       }
       main.wrap {
-        padding-top: 1.25rem;
-        padding-bottom: 4.5rem;
+        padding-top: 1.15rem;
+        padding-bottom: 2.25rem;
       }
       .top-bar {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
+        gap: 0.65rem;
         flex-wrap: wrap;
         position: relative;
       }
       a.brand {
         text-decoration: none;
-        font-size: 1.4rem;
+        font-size: 1.35rem;
         font-weight: 800;
         letter-spacing: -0.02em;
         color: var(--accent);
         display: inline-flex;
         align-items: center;
         gap: 0.45rem;
+        flex-shrink: 0;
       }
       a.brand:hover {
         opacity: 0.88;
@@ -284,7 +310,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       .header-right {
         display: flex;
         align-items: center;
-        gap: 0.65rem;
+        gap: 0.55rem;
         flex-wrap: wrap;
       }
       .home-link {
@@ -293,8 +319,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         background: var(--card);
         border: 1px solid #334155;
         border-radius: 8px;
-        padding: 0.48rem 0.8rem;
-        font-size: 0.86rem;
+        padding: 0.44rem 0.75rem;
+        font-size: 0.84rem;
         font-weight: 600;
         transition: border-color 0.15s ease, background-color 0.15s ease;
       }
@@ -308,14 +334,14 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       .nav-dropdown-btn {
         display: inline-flex;
         align-items: center;
-        gap: 0.4rem;
-        padding: 0.48rem 0.85rem;
+        gap: 0.35rem;
+        padding: 0.44rem 0.8rem;
         border-radius: 8px;
         border: 1px solid rgba(34, 197, 94, 0.45);
         background: var(--accent-soft);
         color: #4ade80;
         font-weight: 700;
-        font-size: 0.86rem;
+        font-size: 0.84rem;
         cursor: pointer;
       }
       .nav-dropdown-btn:hover {
@@ -326,14 +352,15 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         position: absolute;
         right: 0;
         top: calc(100% + 0.45rem);
-        width: min(290px, calc(100vw - 2rem));
-        max-height: 70vh;
+        width: min(295px, calc(100vw - 2rem));
+        max-height: 62vh;
         overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
         background: var(--card);
         border: 1px solid #334155;
         border-radius: 10px;
         padding: 0.4rem;
-        box-shadow: 0 16px 35px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 16px 35px rgba(0, 0, 0, 0.55);
         z-index: 40;
       }
       .nav-dropdown-menu.open {
@@ -348,9 +375,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         background: transparent;
         border: none;
         color: var(--text);
-        padding: 0.52rem 0.72rem;
+        padding: 0.5rem 0.7rem;
         border-radius: 7px;
-        font-size: 0.88rem;
+        font-size: 0.86rem;
         cursor: pointer;
       }
       .dropdown-item-link:hover,
@@ -362,7 +389,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       .reeks-select-wrap {
         display: flex;
         align-items: center;
-        gap: 0.55rem;
+        gap: 0.45rem;
         width: 100%;
       }
       @media (min-width: 640px) {
@@ -371,19 +398,19 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         }
       }
       .reeks-select-wrap label {
-        font-size: 0.85rem;
+        font-size: 0.82rem;
         color: var(--muted);
         white-space: nowrap;
       }
       select#reeks-select {
         flex: 1;
-        min-width: 225px;
+        min-width: 215px;
         background: var(--card);
         color: var(--text);
         border: 1px solid #334155;
         border-radius: 8px;
-        padding: 0.48rem 0.7rem;
-        font-size: 0.9rem;
+        padding: 0.45rem 0.65rem;
+        font-size: 0.88rem;
         cursor: pointer;
       }
       select#reeks-select:focus {
@@ -394,13 +421,13 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.65rem;
+        gap: 0.55rem;
         flex-wrap: wrap;
-        margin-top: 0.75rem;
+        margin-top: 0.65rem;
       }
       .section-nav {
         display: flex;
-        gap: 0.5rem;
+        gap: 0.45rem;
         flex-wrap: wrap;
       }
       .section-nav a {
@@ -408,9 +435,10 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         color: var(--muted);
         background: rgba(23, 32, 51, 0.85);
         border: 1px solid var(--border);
-        padding: 0.3rem 0.72rem;
+        padding: 0.28rem 0.68rem;
         border-radius: 999px;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
+        white-space: nowrap;
         transition: color 0.15s ease, border-color 0.15s ease;
       }
       .section-nav a:hover {
@@ -420,25 +448,27 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       .meta-actions {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: 0.45rem;
         flex-wrap: wrap;
       }
       .updated-pill {
-        font-size: 0.78rem;
+        font-size: 0.76rem;
         color: var(--muted);
         background: rgba(23, 32, 51, 0.75);
         border: 1px solid var(--border);
-        padding: 0.25rem 0.65rem;
+        padding: 0.22rem 0.6rem;
         border-radius: 999px;
+        white-space: nowrap;
       }
       .copy-link-btn {
         background: var(--card);
         color: var(--text);
         border: 1px solid #334155;
         border-radius: 999px;
-        padding: 0.25rem 0.72rem;
-        font-size: 0.78rem;
+        padding: 0.22rem 0.68rem;
+        font-size: 0.76rem;
         font-weight: 600;
+        white-space: nowrap;
         cursor: pointer;
         transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
       }
@@ -452,40 +482,39 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         color: #4ade80;
       }
 
-      /* Clubzoekfilter balk */
       .filter-toolbar {
         background: var(--card);
         border: 1px solid var(--border);
         border-radius: 12px;
-        padding: 0.8rem 1rem;
-        margin-bottom: 1.35rem;
+        padding: 0.72rem 0.9rem;
+        margin-bottom: 1.15rem;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.75rem;
+        gap: 0.65rem;
         flex-wrap: wrap;
       }
       .club-search-wrap {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        flex: 1 1 280px;
+        gap: 0.45rem;
+        flex: 1 1 260px;
       }
       .club-search-wrap label {
-        font-size: 0.85rem;
+        font-size: 0.84rem;
         font-weight: 600;
         color: var(--muted);
         white-space: nowrap;
       }
       input#club-search {
         flex: 1;
-        min-width: 180px;
+        min-width: 150px;
         background: var(--bg);
         color: var(--text);
         border: 1px solid #334155;
         border-radius: 8px;
-        padding: 0.5rem 0.75rem;
-        font-size: 0.9rem;
+        padding: 0.46rem 0.7rem;
+        font-size: 0.88rem;
       }
       input#club-search:focus {
         outline: 2px solid var(--accent);
@@ -497,8 +526,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         color: var(--text);
         border: 1px solid #334155;
         border-radius: 8px;
-        padding: 0.48rem 0.75rem;
-        font-size: 0.82rem;
+        padding: 0.44rem 0.7rem;
+        font-size: 0.8rem;
         font-weight: 600;
         cursor: pointer;
       }
@@ -510,7 +539,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         display: none;
       }
       .filter-status {
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         color: var(--muted);
       }
 
@@ -519,13 +548,13 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         border: 1px solid var(--border);
         border-radius: 12px;
         overflow: hidden;
-        margin-bottom: 1.35rem;
+        margin-bottom: 1.2rem;
         box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
       }
       .section-head {
         background: var(--card-header);
         border-bottom: 1px solid var(--border);
-        padding: 0.85rem 1.1rem;
+        padding: 0.75rem 0.95rem;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -534,37 +563,39 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       h2 {
         margin: 0;
-        font-size: 1.05rem;
+        font-size: 1rem;
         font-weight: 700;
       }
       .speeldag-meta {
-        font-size: 0.82rem;
+        font-size: 0.78rem;
         font-weight: 600;
         color: #4ade80;
         background: var(--accent-soft);
         border: 1px solid rgba(34, 197, 94, 0.3);
-        padding: 0.22rem 0.65rem;
+        padding: 0.2rem 0.6rem;
         border-radius: 999px;
       }
       .speeldag-bar {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.4rem;
-        padding: 0.85rem 1.1rem;
+        gap: 0.38rem;
+        padding: 0.7rem 0.95rem;
         background: rgba(15, 23, 42, 0.55);
         border-bottom: 1px solid var(--border);
       }
       .sd-btn {
-        min-width: 2.15rem;
-        height: 2.15rem;
+        min-width: 2.1rem;
+        height: 2.05rem;
         padding: 0 0.5rem;
         border-radius: 7px;
         border: 1px solid var(--border);
         background: #172033;
         color: var(--muted);
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         font-weight: 700;
         font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
         cursor: pointer;
         transition: all 0.15s ease;
       }
@@ -588,17 +619,17 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       table {
         width: 100%;
         border-collapse: collapse;
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         font-variant-numeric: tabular-nums;
       }
       thead th {
         background: rgba(15, 23, 42, 0.65);
         color: var(--muted);
         font-weight: 700;
-        font-size: 0.76rem;
+        font-size: 0.74rem;
         text-transform: uppercase;
         letter-spacing: 0.04em;
-        padding: 0.7rem 0.85rem;
+        padding: 0.65rem 0.8rem;
         border-bottom: 1px solid var(--border);
         white-space: nowrap;
         text-align: left;
@@ -610,7 +641,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         text-align: right;
       }
       tbody td {
-        padding: 0.68rem 0.85rem;
+        padding: 0.65rem 0.8rem;
         border-bottom: 1px solid rgba(36, 48, 68, 0.75);
         white-space: nowrap;
         vertical-align: middle;
@@ -629,19 +660,19 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       .col-team {
         font-weight: 600;
-        min-width: 180px;
+        min-width: 160px;
       }
       .form-pills {
         display: inline-flex;
         align-items: center;
-        gap: 0.25rem;
+        gap: 0.24rem;
       }
       .form-badge {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 1.35rem;
-        height: 1.35rem;
+        width: 1.32rem;
+        height: 1.32rem;
         border-radius: 5px;
         font-size: 0.72rem;
         font-weight: 800;
@@ -669,14 +700,14 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        min-width: 1.65rem;
-        height: 1.65rem;
-        padding: 0 0.35rem;
+        min-width: 1.6rem;
+        height: 1.6rem;
+        padding: 0 0.32rem;
         border-radius: 6px;
         background: rgba(148, 163, 184, 0.12);
         color: var(--text);
         font-weight: 700;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
       }
       .rang-top {
         background: var(--accent-soft);
@@ -685,9 +716,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       .pts-badge {
         display: inline-block;
-        min-width: 2rem;
+        min-width: 1.95rem;
         text-align: center;
-        padding: 0.2rem 0.5rem;
+        padding: 0.18rem 0.48rem;
         border-radius: 6px;
         background: var(--accent-soft);
         color: #4ade80;
@@ -695,24 +726,25 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       .score-pill {
         display: inline-block;
-        min-width: 3.6rem;
+        min-width: 3.35rem;
         text-align: center;
-        padding: 0.22rem 0.6rem;
+        padding: 0.2rem 0.52rem;
         border-radius: 6px;
         background: var(--accent-soft);
         color: #4ade80;
         font-weight: 800;
+        font-size: 0.84rem;
       }
       .score-upcoming {
         display: inline-block;
-        min-width: 3.6rem;
+        min-width: 3.35rem;
         text-align: center;
-        padding: 0.22rem 0.6rem;
+        padding: 0.2rem 0.52rem;
         border-radius: 6px;
         background: rgba(148, 163, 184, 0.12);
         color: var(--muted);
         font-weight: 600;
-        font-size: 0.82rem;
+        font-size: 0.8rem;
       }
       .card-yellow {
         display: inline-block;
@@ -736,27 +768,47 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       .empty {
         color: var(--muted);
-        font-size: 0.9rem;
+        font-size: 0.88rem;
         margin: 0;
-        padding: 1.1rem;
+        padding: 1rem;
+      }
+      .page-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        padding-top: 0.35rem;
+        padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+        color: var(--muted);
+        font-size: 0.82rem;
+      }
+      .footer-top-link {
+        color: #4ade80;
+        text-decoration: none;
+        font-weight: 700;
+        padding: 0.35rem 0.7rem;
+        border-radius: 8px;
+        border: 1px solid rgba(34, 197, 94, 0.35);
+        background: var(--accent-soft);
       }
       .scroll-top-btn {
         position: fixed;
-        right: 1.15rem;
-        bottom: 1.15rem;
-        z-index: 35;
+        right: 0.9rem;
+        bottom: calc(4.75rem + env(safe-area-inset-bottom));
+        z-index: 25;
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
-        padding: 0.58rem 0.88rem;
+        gap: 0.32rem;
+        padding: 0.5rem 0.78rem;
         border-radius: 999px;
         border: 1px solid rgba(34, 197, 94, 0.45);
-        background: rgba(17, 24, 39, 0.94);
+        background: rgba(17, 24, 39, 0.92);
         color: #4ade80;
-        font-size: 0.82rem;
+        font-size: 0.78rem;
         font-weight: 700;
         cursor: pointer;
-        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+        box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
         opacity: 0;
         pointer-events: none;
         transform: translateY(8px);
@@ -769,6 +821,103 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       .scroll-top-btn:hover {
         background: var(--accent-soft);
+      }
+
+      @media (max-width: 640px) {
+        header {
+          padding: 0.65rem 0;
+        }
+        a.brand {
+          font-size: 1.2rem;
+        }
+        .home-link,
+        .nav-dropdown-btn {
+          padding: 0.38rem 0.66rem;
+          font-size: 0.8rem;
+        }
+        .nav-dropdown {
+          position: static;
+        }
+        .nav-dropdown-menu {
+          left: 0;
+          right: 0;
+          top: 100%;
+          width: auto;
+          max-width: 100%;
+          max-height: 54vh;
+        }
+        select#reeks-select {
+          min-width: 0;
+          font-size: 0.84rem;
+          padding: 0.4rem 0.58rem;
+        }
+        .sub-header-row {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          padding-bottom: 0.15rem;
+          margin-top: 0.5rem;
+        }
+        .sub-header-row::-webkit-scrollbar {
+          display: none;
+        }
+        .section-nav,
+        .meta-actions {
+          flex-wrap: nowrap;
+          gap: 0.38rem;
+        }
+        main.wrap {
+          padding-top: 0.85rem;
+          padding-bottom: 1.75rem;
+        }
+        .filter-toolbar {
+          padding: 0.6rem 0.75rem;
+          margin-bottom: 0.9rem;
+        }
+        section {
+          margin-bottom: 0.95rem;
+        }
+        .speeldag-bar {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+          padding: 0.55rem 0.75rem;
+          gap: 0.35rem;
+        }
+        .speeldag-bar::-webkit-scrollbar {
+          display: none;
+        }
+        .sd-btn {
+          height: 1.9rem;
+          min-width: 2rem;
+          padding: 0 0.45rem;
+          font-size: 0.76rem;
+        }
+        table {
+          font-size: 0.8rem;
+        }
+        thead th,
+        tbody td {
+          padding: 0.52rem 0.45rem;
+        }
+        .col-team {
+          min-width: 0;
+          white-space: normal;
+          line-height: 1.25;
+        }
+        .score-pill,
+        .score-upcoming {
+          min-width: 2.9rem;
+          padding: 0.18rem 0.42rem;
+          font-size: 0.78rem;
+        }
+        .form-badge {
+          width: 1.18rem;
+          height: 1.18rem;
+          font-size: 0.68rem;
+        }
       }
     </style>
   </head>
@@ -996,6 +1145,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                     </thead>
                     <tbody>
                       {groep.matchen.map((r) => {
+                        const rawDatum = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-");
+                        const compactDatum = formatCompactDatumServer(rawDatum);
                         const rawUitslag = pickField(r, ["uitslag", "score", "resultaat"], "").trim();
                         const gThuis = pickField(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
                         const gUit = pickField(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
@@ -1004,7 +1155,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
                         return (
                           <tr>
-                            <td>{pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-")}</td>
+                            <td data-datum-volledig={rawDatum} data-datum-kort={compactDatum}>
+                              {compactDatum}
+                            </td>
                             <td class="col-team">{pickField(r, ["thuis", "thuisploeg", "home"], "-")}</td>
                             <td class="col-center">
                               {isGespeeld ? (
@@ -1099,6 +1252,11 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           )}
         </div>
       </section>
+
+      <footer class="page-footer">
+        <span>MatchPulse • Antwerpse reeksen</span>
+        <a href="#top" class="footer-top-link">Terug naar boven ↑</a>
+      </footer>
     </main>
 
     <button
@@ -1227,6 +1385,39 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
           const fallback = Date.parse(raw);
           return Number.isNaN(fallback) ? 0 : fallback;
+        }
+
+        function formatDatumForViewport(datumStr) {
+          const raw = String(datumStr ?? "").trim();
+          if (!raw) return "-";
+          const isMobile = window.innerWidth <= 640;
+          if (!isMobile) return raw;
+
+          const slashMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-]\d{2,4})?$/);
+          if (slashMatch) {
+            return `${slashMatch[1].padStart(2, "0")}/${slashMatch[2].padStart(2, "0")}`;
+          }
+
+          const woorden = raw.toLowerCase().replace(/,/g, "").split(/\s+/);
+          for (let i = 0; i < woorden.length; i++) {
+            const maandIndex = NL_MAANDEN_CLIENT[woorden[i]];
+            if (maandIndex !== undefined) {
+              const dag = Number(woorden[i - 1]);
+              if (dag) {
+                return `${dag} ${woorden[i].slice(0, 3)}`;
+              }
+            }
+          }
+
+          return raw.length > 10 ? raw.slice(0, 10) : raw;
+        }
+
+        function syncDatumCellsForViewport() {
+          const datumCells = Array.from(document.querySelectorAll("[data-datum-volledig]"));
+          datumCells.forEach((cell) => {
+            const fullDatum = cell.getAttribute("data-datum-volledig") || "-";
+            cell.textContent = formatDatumForViewport(fullDatum);
+          });
         }
 
         function parseScorePairClient(matchRow) {
@@ -1491,7 +1682,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             if (isVolledigeSpeeldag) speeldagTeller += 1;
 
             const id = `sd-${idx + 1}`;
-            const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : datum.slice(0, 6);
+            const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : formatDatumForViewport(datum);
             const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
 
             const heeftUitslagen = matchen.some((m) => parseScorePairClient(m) !== null);
@@ -1539,7 +1730,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
               const rowsHtml = filteredMatchen
                 .map((r) => {
-                  const datum = escapeHtml(pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-"));
+                  const rawDatum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-");
+                  const datumWeergave = escapeHtml(formatDatumForViewport(rawDatum));
                   const thuis = escapeHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
                   const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
                   const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
@@ -1549,7 +1741,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                   const uit = escapeHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
 
                   return `<tr>
-                    <td>${datum}</td>
+                    <td data-datum-volledig="${escapeHtml(rawDatum)}">${datumWeergave}</td>
                     <td class="col-team">${thuis}</td>
                     <td class="col-center">${
                       isGespeeld
@@ -1575,13 +1767,22 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
           container.innerHTML = `<div class="speeldag-bar" role="tablist" aria-label="Kies een speeldag">${knoppenHtml}</div>${panelsHtml}`;
 
+          const sdBar = container.querySelector(".speeldag-bar");
           const sdBtns = Array.from(container.querySelectorAll(".sd-btn"));
           const sdPanels = Array.from(container.querySelectorAll(".sd-panel"));
+
+          const activeBtn = sdBar ? sdBar.querySelector(".sd-btn.active") : null;
+          if (activeBtn && sdBar && window.innerWidth <= 640) {
+            activeBtn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+          }
 
           sdBtns.forEach((btn) => {
             btn.addEventListener("click", () => {
               const targetId = btn.dataset.sdTarget;
               sdBtns.forEach((b) => b.classList.toggle("active", b === btn));
+              if (window.innerWidth <= 640) {
+                btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+              }
               sdPanels.forEach((p) => {
                 const isMatch = p.dataset.sdPanel === targetId;
                 p.classList.toggle("hidden", !isMatch);
@@ -1773,7 +1974,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           window.addEventListener(
             "scroll",
             () => {
-              scrollTopBtn.classList.toggle("visible", window.scrollY > 360);
+              scrollTopBtn.classList.toggle("visible", window.scrollY > 520);
             },
             { passive: true }
           );
@@ -1782,6 +1983,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             window.scrollTo({ top: 0, behavior: "smooth" });
           });
         }
+
+        window.addEventListener("resize", syncDatumCellsForViewport, { passive: true });
 
         const initialUrlParams = new URLSearchParams(window.location.search);
         const matchedReeks = resolveReeksFromParam(initialUrlParams.get("reeks"));
