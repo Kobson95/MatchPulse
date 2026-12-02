@@ -6,12 +6,8 @@ import {
 } from "../lib/sheets";
 
 const data = await loadMatchPulseData();
-const initialReeks = data.standaardReeks;
 
-const initialPloegen = filterByReeks(data.ploegen, initialReeks, "ploegen");
-const initialWedstrijden = filterByReeks(data.wedstrijden, initialReeks, "wedstrijden");
-const initialKaarten = filterByReeks(data.kaarten, initialReeks, "kaarten");
-const initialTopschutters = filterByReeks(data.topschutters, initialReeks, "topschutters");
+const rawParam = Astro.url.searchParams.get("reeks") ?? "";
 
 function slugifyServer(naam: string): string {
   return String(naam || "")
@@ -20,6 +16,20 @@ function slugifyServer(naam: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+const matchedServerReeks =
+  data.reeksen.find(
+    (r) =>
+      r.trim().toLowerCase() === rawParam.trim().toLowerCase() ||
+      slugifyServer(r) === slugifyServer(rawParam)
+  ) ?? null;
+
+const initialReeks = matchedServerReeks || data.standaardReeks;
+
+const initialPloegen = filterByReeks(data.ploegen, initialReeks, "ploegen");
+const initialWedstrijden = filterByReeks(data.wedstrijden, initialReeks, "wedstrijden");
+const initialKaarten = filterByReeks(data.kaarten, initialReeks, "kaarten");
+const initialTopschutters = filterByReeks(data.topschutters, initialReeks, "topschutters");
 
 const NL_MAANDEN: Record<string, number> = {
   januari: 0,
@@ -308,7 +318,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         border-color: var(--accent);
       }
 
-      /* Clubzoekfilter balk */
       .filter-toolbar {
         background: var(--card);
         border: 1px solid var(--border);
@@ -605,7 +614,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
             <div class="reeks-select-wrap">
               <label for="reeks-select">Reeks:</label>
-              <select id="reeks-select" aria-label="Kies een reeks">
+              <select id="reeks-select" aria-label="Kies een reeks" autocomplete="off">
                 {data.reeksen.map((reeks) => (
                   <option value={reeks} selected={reeks === initialReeks}>
                     {reeks}
@@ -862,6 +871,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       id="matchpulse-data"
       set:html={JSON.stringify({
         standaardReeks: data.standaardReeks,
+        initialReeks,
         reeksen: data.reeksen,
         ploegen: data.ploegen,
         wedstrijden: data.wedstrijden,
@@ -886,7 +896,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const filterStatusEl = document.getElementById("club-filter-status");
 
         const reeksenList = Array.isArray(allData.reeksen) ? allData.reeksen : [];
-        let huidigeReeks = allData.standaardReeks || reeksenList[0] || "";
+        let huidigeReeks = allData.initialReeks || allData.standaardReeks || reeksenList[0] || "";
         let clubZoekterm = "";
 
         const NL_MAANDEN_CLIENT = {
@@ -1150,9 +1160,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
 
             const heeftUitslagen = matchen.some((m) => {
-              const gt = pickField(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-              const gu = pickField(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-              const raw = pickField(m, ["uitslag", "score", "resultaat"], "").trim();
+              const gt = pickFieldClient(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
+              const gu = pickFieldClient(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
+              const raw = pickFieldClient(m, ["uitslag", "score", "resultaat"], "").trim();
               return raw !== "" || (gt !== "" && gu !== "");
             });
 
@@ -1359,12 +1369,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           });
           document.title = `MatchPulse — ${reeks}`;
 
-          if (selectEl && selectEl.value !== reeks) {
+          if (selectEl) {
             selectEl.value = reeks;
           }
 
           dropdownItems.forEach((link) => {
-            link.classList.toggle("active", link.dataset.reeksName === reeks);
+            link.classList.toggle("active", link.getAttribute("data-reeks-name") === reeks);
           });
 
           if (syncUrl && window.history && window.history.replaceState) {
@@ -1376,6 +1386,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           refreshFilteredSections();
           renderKaarten(reeks);
           renderTopschutters(reeks);
+        }
+
+        function navigateToReeks(reeks) {
+          if (!reeks) return;
+          const targetUrl = `/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`;
+          window.location.assign(targetUrl);
         }
 
         if (clubSearchEl) {
@@ -1396,13 +1412,13 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
         const initialUrlParams = new URLSearchParams(window.location.search);
         const matchedReeks = resolveReeksFromParam(initialUrlParams.get("reeks"));
-        const startReeks = matchedReeks || (selectEl && selectEl.value) || allData.standaardReeks;
+        const startReeks = matchedReeks || huidigeReeks || allData.standaardReeks;
 
-        applyReeks(startReeks, Boolean(matchedReeks));
+        applyReeks(startReeks, false);
 
         if (selectEl) {
           selectEl.addEventListener("change", () => {
-            applyReeks(selectEl.value, true);
+            navigateToReeks(selectEl.value);
           });
         }
 
@@ -1424,11 +1440,13 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           dropdownItems.forEach((link) => {
             link.addEventListener("click", (event) => {
               event.preventDefault();
-              const chosenSlug = link.dataset.reeksSlug || "";
-              const chosenName = resolveReeksFromParam(chosenSlug) || link.dataset.reeksName;
+              event.stopPropagation();
+              const chosenSlug = link.getAttribute("data-reeks-slug") || "";
+              const chosenName =
+                resolveReeksFromParam(chosenSlug) || link.getAttribute("data-reeks-name");
               closeDropdown();
               if (chosenName) {
-                applyReeks(chosenName, true);
+                navigateToReeks(chosenName);
               }
             });
           });
