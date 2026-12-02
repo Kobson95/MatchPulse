@@ -520,7 +520,8 @@ const {
               const href = link.getAttribute("href") || "";
               const url = new URL(href, window.location.origin);
               const slug = url.searchParams.get("reeks");
-              const label = cleanReeksLabel(link.getAttribute("data-reeks-name"), slug);
+              const explicitName = link.getAttribute("data-reeks-name");
+              const label = cleanReeksLabel(explicitName || link.textContent, slug);
               if (slug && label) {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug, label }));
               }
