@@ -81,7 +81,7 @@ const { periodes, reeksNaam } = Astro.props;
               <table>
                 <thead>
                   <tr>
-                    <th>#</th>
+                    <th class="col-num">#</th>
                     <th>Ploeg</th>
                     <th class="col-num">G</th>
                     <th class="col-num">W</th>
@@ -93,12 +93,17 @@ const { periodes, reeksNaam } = Astro.props;
                 </thead>
                 <tbody>
                   {p.klassement.map((rij, idx) => {
+                    const rang = idx + 1;
                     const isWinnaar = p.winnaar === rij.ploeg;
                     const isDoorschuiver = p.doorgeschovenTicketNaar === rij.ploeg;
 
                     return (
                       <tr class={isWinnaar ? "row-periode-winnaar" : ""}>
-                        <td>{idx + 1}</td>
+                        <td class="col-num">
+                          <span class={rang === 1 ? "periode-rang-pill is-top" : "periode-rang-pill"}>
+                            {rang}
+                          </span>
+                        </td>
                         <td class="col-team">
                           <span>{rij.ploeg}</span>
                           {isWinnaar && <span class="mini-tag mini-winnaar">Periode</span>}
@@ -281,12 +286,37 @@ const { periodes, reeksNaam } = Astro.props;
   }
 
   .periode-card tbody td {
-    padding: 0.52rem 0.6rem;
+    padding: 0.55rem 0.6rem;
     border-bottom: 1px solid rgba(36, 48, 68, 0.6);
+    vertical-align: middle;
+  }
+
+  .periode-card tbody tr:last-child td {
+    border-bottom: none;
   }
 
   .periode-card tbody tr.row-periode-winnaar {
     background: rgba(34, 197, 94, 0.09);
+  }
+
+  .periode-rang-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.55rem;
+    height: 1.55rem;
+    padding: 0 0.35rem;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--text, #e2e8f0);
+    font-weight: 700;
+    font-size: 0.78rem;
+  }
+
+  .periode-rang-pill.is-top {
+    background: var(--accent-soft, rgba(34, 197, 94, 0.16));
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.35);
   }
 
   .col-team {
