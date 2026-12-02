@@ -1,7 +1,7 @@
 ---
 // src/pages/index.astro
 
-// Controleer en pas deze namen aan zodat ze exact overeenkomen met jouw 13 reeksen
+// Pas deze lijst aan naar de exacte namen van jouw 13 Antwerpse provinciale reeksen
 const reeksen = [
   "1e Provinciale",
   "2e Provinciale A",
@@ -87,10 +87,10 @@ function slugify(naam: string): string {
       header.topbar {
         border-bottom: 1px solid var(--border);
         backdrop-filter: blur(10px);
-        background: rgba(11, 16, 27, 0.78);
+        background: rgba(11, 16, 27, 0.82);
         position: sticky;
         top: 0;
-        z-index: 20;
+        z-index: 30;
       }
 
       .topbar-inner {
@@ -99,6 +99,7 @@ function slugify(naam: string): string {
         justify-content: space-between;
         gap: 1rem;
         padding: 1rem 0;
+        position: relative;
       }
 
       .brand {
@@ -108,6 +109,12 @@ function slugify(naam: string): string {
         font-weight: 800;
         font-size: 1.15rem;
         letter-spacing: -0.02em;
+        cursor: pointer;
+        transition: opacity 0.15s ease;
+      }
+
+      .brand:hover {
+        opacity: 0.88;
       }
 
       .brand-dot {
@@ -139,15 +146,96 @@ function slugify(naam: string): string {
         background: rgba(255, 255, 255, 0.08);
       }
 
-      .nav-link.primary {
+      /* Reeksen dropdown in header */
+      .nav-dropdown {
+        position: relative;
+      }
+
+      .nav-dropdown-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.48rem 0.95rem;
+        border-radius: 999px;
+        border: none;
         background: var(--accent);
         color: #052e16;
         font-weight: 700;
+        font-size: 0.9rem;
+        cursor: pointer;
+        transition: background-color 0.2s ease, transform 0.15s ease;
       }
 
-      .nav-link.primary:hover {
+      .nav-dropdown-btn:hover {
         background: var(--accent-hover);
-        color: #052e16;
+      }
+
+      .nav-dropdown-btn[aria-expanded="true"] .chevron {
+        transform: rotate(180deg);
+      }
+
+      .chevron {
+        transition: transform 0.2s ease;
+        font-size: 0.78rem;
+      }
+
+      .nav-dropdown-menu {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: calc(100% + 0.55rem);
+        width: min(310px, calc(100vw - 2.5rem));
+        max-height: 72vh;
+        overflow-y: auto;
+        background: #101829;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 16px;
+        padding: 0.5rem;
+        box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+        z-index: 40;
+      }
+
+      .nav-dropdown-menu.open {
+        display: block;
+      }
+
+      .dropdown-all-link {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.65rem 0.8rem;
+        border-radius: 10px;
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: #86efac;
+        background: var(--accent-soft);
+        margin-bottom: 0.35rem;
+      }
+
+      .dropdown-all-link:hover {
+        background: rgba(34, 197, 94, 0.22);
+      }
+
+      .dropdown-divider {
+        height: 1px;
+        background: var(--border);
+        margin: 0.35rem 0.4rem;
+      }
+
+      .dropdown-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.55rem 0.8rem;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        color: var(--text);
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .dropdown-item:hover {
+        background: rgba(255, 255, 255, 0.08);
+        color: #86efac;
       }
 
       /* Hero */
@@ -412,7 +500,7 @@ function slugify(naam: string): string {
   <body id="top">
     <header class="topbar">
       <div class="container topbar-inner">
-        <a href="/" class="brand">
+        <a href="/" id="brand-home-link" class="brand" title="Terug naar de homepage">
           <span class="brand-dot" aria-hidden="true"></span>
           <span>MatchPulse</span>
         </a>
@@ -420,7 +508,42 @@ function slugify(naam: string): string {
         <nav class="nav-links" aria-label="Hoofdnavigatie">
           <a href="/" class="nav-link active">Home</a>
           <a href="#over-matchpulse" class="nav-link">Basisinfo</a>
-          <a href="/reeksen" class="nav-link primary">Reeksen</a>
+
+          <div class="nav-dropdown" id="header-reeksen-dropdown">
+            <button
+              type="button"
+              class="nav-dropdown-btn"
+              id="header-reeksen-toggle"
+              aria-expanded="false"
+              aria-controls="header-reeksen-menu"
+            >
+              <span>Reeksen</span>
+              <span class="chevron" aria-hidden="true">▾</span>
+            </button>
+
+            <div
+              class="nav-dropdown-menu"
+              id="header-reeksen-menu"
+              role="menu"
+              aria-label="Kies een reeks"
+            >
+              <a href="/reeksen" class="dropdown-all-link" role="menuitem">
+                <span>Alle reeksen overzicht</span>
+                <span aria-hidden="true">→</span>
+              </a>
+              <div class="dropdown-divider"></div>
+              {reeksen.map((reeks) => (
+                <a
+                  href={`/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`}
+                  class="dropdown-item"
+                  role="menuitem"
+                >
+                  <span>{reeks}</span>
+                  <span aria-hidden="true">›</span>
+                </a>
+              ))}
+            </div>
+          </div>
         </nav>
       </div>
     </header>
@@ -538,6 +661,20 @@ function slugify(naam: string): string {
     </footer>
 
     <script is:inline>
+      const brandHomeLink = document.getElementById("brand-home-link");
+      if (brandHomeLink) {
+        brandHomeLink.addEventListener("click", (event) => {
+          const isHome =
+            window.location.pathname === "/" || window.location.pathname === "/index.html";
+          if (isHome && !window.location.search) {
+            event.preventDefault();
+            window.scrollTo({ top: 0, behavior: "smooth" });
+          } else {
+            window.location.href = "/";
+          }
+        });
+      }
+
       const form = document.getElementById("reeks-form");
       const select = document.getElementById("reeks-select");
 
@@ -547,6 +684,35 @@ function slugify(naam: string): string {
           const chosen = select.value;
           const target = chosen ? `/reeksen?reeks=${encodeURIComponent(chosen)}` : "/reeksen";
           window.location.href = target;
+        });
+      }
+
+      const dropdownContainer = document.getElementById("header-reeksen-dropdown");
+      const toggleBtn = document.getElementById("header-reeksen-toggle");
+      const menu = document.getElementById("header-reeksen-menu");
+
+      if (dropdownContainer && toggleBtn && menu) {
+        function closeMenu() {
+          menu.classList.remove("open");
+          toggleBtn.setAttribute("aria-expanded", "false");
+        }
+
+        toggleBtn.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const isOpen = menu.classList.toggle("open");
+          toggleBtn.setAttribute("aria-expanded", String(isOpen));
+        });
+
+        document.addEventListener("click", (event) => {
+          if (!dropdownContainer.contains(event.target)) {
+            closeMenu();
+          }
+        });
+
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") {
+            closeMenu();
+          }
         });
       }
     </script>
