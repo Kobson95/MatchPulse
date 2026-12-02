@@ -1397,6 +1397,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           { periode: 3, titel: "Periode 3", min: grens2 + 1, max: maxDag },
         ];
 
+        const verwachtePloegen = aantalPloegen || 15;
         const reedsToegekend = new Set();
 
         return vensters.map((v) => {
@@ -1460,10 +1461,33 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
               return a.ploeg.localeCompare(b.ploeg, "nl");
             });
 
-          const heeftMatchen = klassement.some((r) => r.gespeeld > 0);
-          const winnaar = heeftMatchen && klassement[0] ? klassement[0].ploeg : null;
-          let doorgeschovenTicketNaar = null;
+          const matchenInVenster = verrijkt.filter(
+            (w) => w.speeldag >= v.min && w.speeldag <= v.max
+          );
+          const gespeeldeInVenster = matchenInVenster.filter((w) => w.gespeeld);
+          const speeldagenInVenster = v.max - v.min + 1;
 
+          const alleGeplandeInVensterGespeeld =
+            matchenInVenster.length > 0 &&
+            gespeeldeInVenster.length === matchenInVenster.length;
+
+          const elkePloegVolledigePeriode =
+            verwachtePloegen > 0 &&
+            klassement.length >= verwachtePloegen &&
+            klassement.every((r) => r.gespeeld >= speeldagenInVenster);
+
+          const periodeAfgerond =
+            gespeeldeInVenster.length > 0 &&
+            (elkePloegVolledigePeriode ||
+              (alleGeplandeInVensterGespeeld &&
+                v.max <= hoogsteSd &&
+                gespeeldeInVenster.length >=
+                  speeldagenInVenster * Math.floor(verwachtePloegen / 2)));
+
+          const winnaar =
+            periodeAfgerond && klassement[0] ? klassement[0].ploeg : null;
+
+          let doorgeschovenTicketNaar = null;
           if (winnaar) {
             if (reedsToegekend.has(winnaar)) {
               const vervanger = klassement.find((r) => !reedsToegekend.has(r.ploeg));
@@ -1477,6 +1501,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             periode: v.periode,
             titel: v.titel,
             rangeLabel: `Speeldag ${v.min}–${v.max}`,
+            periodeAfgerond,
             klassement,
             winnaar,
             doorgeschovenTicketNaar,
