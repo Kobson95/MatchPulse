@@ -13,6 +13,14 @@ const initialWedstrijden = filterByReeks(data.wedstrijden, initialReeks, "wedstr
 const initialKaarten = filterByReeks(data.kaarten, initialReeks, "kaarten");
 const initialTopschutters = filterByReeks(data.topschutters, initialReeks, "topschutters");
 
+function slugifyServer(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 const NL_MAANDEN: Record<string, number> = {
   januari: 0,
   februari: 1,
@@ -228,20 +236,22 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       .nav-dropdown-menu.open {
         display: block;
       }
-      .dropdown-item-btn {
+      .dropdown-item-link {
         display: flex;
+        align-items: center;
+        justify-content: space-between;
         width: 100%;
-        text-align: left;
+        text-decoration: none;
         background: transparent;
         border: none;
         color: var(--text);
-        padding: 0.5rem 0.7rem;
+        padding: 0.52rem 0.72rem;
         border-radius: 7px;
         font-size: 0.88rem;
         cursor: pointer;
       }
-      .dropdown-item-btn:hover,
-      .dropdown-item-btn.active {
+      .dropdown-item-link:hover,
+      .dropdown-item-link.active {
         background: var(--accent-soft);
         color: #4ade80;
         font-weight: 600;
@@ -575,16 +585,21 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 <span aria-hidden="true">▾</span>
               </button>
               <div class="nav-dropdown-menu" id="reeksen-nav-menu" role="menu">
-                {data.reeksen.map((reeks) => (
-                  <button
-                    type="button"
-                    class={reeks === initialReeks ? "dropdown-item-btn active" : "dropdown-item-btn"}
-                    data-reeks-choice={reeks}
-                    role="menuitem"
-                  >
-                    {reeks}
-                  </button>
-                ))}
+                {data.reeksen.map((reeks) => {
+                  const reeksSlug = slugifyServer(reeks);
+                  return (
+                    <a
+                      href={`/reeksen?reeks=${encodeURIComponent(reeksSlug)}`}
+                      class={reeks === initialReeks ? "dropdown-item-link active" : "dropdown-item-link"}
+                      data-reeks-slug={reeksSlug}
+                      data-reeks-name={reeks}
+                      role="menuitem"
+                    >
+                      <span>{reeks}</span>
+                      <span aria-hidden="true">›</span>
+                    </a>
+                  );
+                })}
               </div>
             </div>
 
@@ -855,572 +870,582 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       })}
     />
 
-    <script>
-      const rawDataEl = document.getElementById("matchpulse-data");
-      const allData = rawDataEl ? JSON.parse(rawDataEl.textContent || "{}") : {};
+    <script is:inline>
+      (function () {
+        const rawDataEl = document.getElementById("matchpulse-data");
+        const allData = rawDataEl ? JSON.parse(rawDataEl.textContent || "{}") : {};
 
-      const selectEl = document.getElementById("reeks-select") as HTMLSelectElement | null;
-      const titelEls = Array.from(document.querySelectorAll<HTMLElement>("[data-reeks-titel]"));
-      const dropdownWrap = document.getElementById("reeksen-nav-dropdown");
-      const dropdownToggle = document.getElementById("reeksen-nav-toggle");
-      const dropdownMenu = document.getElementById("reeksen-nav-menu");
-      const dropdownItems = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-reeks-choice]"));
-      const clubSearchEl = document.getElementById("club-search") as HTMLInputElement | null;
-      const clearFilterBtn = document.getElementById("clear-club-filter") as HTMLButtonElement | null;
-      const filterStatusEl = document.getElementById("club-filter-status");
+        const selectEl = document.getElementById("reeks-select");
+        const titelEls = Array.from(document.querySelectorAll("[data-reeks-titel]"));
+        const dropdownWrap = document.getElementById("reeksen-nav-dropdown");
+        const dropdownToggle = document.getElementById("reeksen-nav-toggle");
+        const dropdownMenu = document.getElementById("reeksen-nav-menu");
+        const dropdownItems = Array.from(document.querySelectorAll("[data-reeks-slug]"));
+        const clubSearchEl = document.getElementById("club-search");
+        const clearFilterBtn = document.getElementById("clear-club-filter");
+        const filterStatusEl = document.getElementById("club-filter-status");
 
-      let huidigeReeks = allData.standaardReeks || "";
-      let clubZoekterm = "";
+        const reeksenList = Array.isArray(allData.reeksen) ? allData.reeksen : [];
+        let huidigeReeks = allData.standaardReeks || reeksenList[0] || "";
+        let clubZoekterm = "";
 
-      const NL_MAANDEN_CLIENT: Record<string, number> = {
-        januari: 0,
-        februari: 1,
-        maart: 2,
-        april: 3,
-        mei: 4,
-        juni: 5,
-        juli: 6,
-        augustus: 7,
-        september: 8,
-        oktober: 9,
-        november: 10,
-        december: 11,
-      };
+        const NL_MAANDEN_CLIENT = {
+          januari: 0,
+          februari: 1,
+          maart: 2,
+          april: 3,
+          mei: 4,
+          juni: 5,
+          juli: 6,
+          augustus: 7,
+          september: 8,
+          oktober: 9,
+          november: 10,
+          december: 11,
+        };
 
-      function slugify(naam: string): string {
-        return String(naam || "")
-          .toLowerCase()
-          .trim()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "");
-      }
-
-      function escapeHtml(value: string): string {
-        return String(value ?? "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
-
-      function pickFieldClient(record: Record<string, string>, candidates: string[], fallback = ""): string {
-        const entries = Object.entries(record || {}).map(([k, v]) => [k.toLowerCase().trim(), v]);
-        for (const c of candidates) {
-          const found = entries.find(([k]) => k === c.toLowerCase().trim());
-          if (found && found[1] !== "") return found[1];
+        function slugify(naam) {
+          return String(naam || "")
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-+|-+$/g, "");
         }
-        return fallback;
-      }
 
-      function toNumberClient(val: string, fallback = 0): number {
-        const cleaned = String(val ?? "").replace(",", ".").trim();
-        const parsed = Number(cleaned);
-        return Number.isFinite(parsed) ? parsed : fallback;
-      }
+        function escapeHtml(value) {
+          return String(value ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+        }
 
-      function matchesClubQuery(query: string, ...names: string[]): boolean {
-        const q = query.trim().toLowerCase();
-        if (!q) return true;
-        return names.some((n) => String(n ?? "").toLowerCase().includes(q));
-      }
-
-      function parseDatumMsClient(datumStr: string): number {
-        const raw = String(datumStr ?? "").trim().toLowerCase();
-        if (!raw) return 0;
-
-        if (raw.includes("/")) {
-          const delen = raw.split("/").map(Number);
-          if (delen.length === 3 && delen[0] && delen[1] && delen[2]) {
-            return new Date(delen[2], delen[1] - 1, delen[0]).getTime();
+        function pickFieldClient(record, candidates, fallback = "") {
+          const entries = Object.entries(record || {}).map(([k, v]) => [
+            String(k).toLowerCase().trim(),
+            v,
+          ]);
+          for (const c of candidates) {
+            const target = String(c).toLowerCase().trim();
+            const found = entries.find(([k]) => k === target);
+            if (found && found[1] !== "") return String(found[1]);
           }
+          return fallback;
         }
 
-        const woorden = raw.replace(/,/g, "").split(/\s+/);
-        for (let i = 0; i < woorden.length; i++) {
-          const maandIndex = NL_MAANDEN_CLIENT[woorden[i]];
-          if (maandIndex !== undefined) {
-            const dag = Number(woorden[i - 1]);
-            const jaar = Number(woorden[i + 1]);
-            if (dag && jaar) {
-              return new Date(jaar, maandIndex, dag).getTime();
+        function toNumberClient(val, fallback = 0) {
+          const cleaned = String(val ?? "").replace(",", ".").trim();
+          const parsed = Number(cleaned);
+          return Number.isFinite(parsed) ? parsed : fallback;
+        }
+
+        function matchesClubQuery(query, ...names) {
+          const q = String(query || "").trim().toLowerCase();
+          if (!q) return true;
+          return names.some((n) => String(n ?? "").toLowerCase().includes(q));
+        }
+
+        function parseDatumMsClient(datumStr) {
+          const raw = String(datumStr ?? "").trim().toLowerCase();
+          if (!raw) return 0;
+
+          if (raw.includes("/")) {
+            const delen = raw.split("/").map(Number);
+            if (delen.length === 3 && delen[0] && delen[1] && delen[2]) {
+              return new Date(delen[2], delen[1] - 1, delen[0]).getTime();
             }
           }
+
+          const woorden = raw.replace(/,/g, "").split(/\s+/);
+          for (let i = 0; i < woorden.length; i++) {
+            const maandIndex = NL_MAANDEN_CLIENT[woorden[i]];
+            if (maandIndex !== undefined) {
+              const dag = Number(woorden[i - 1]);
+              const jaar = Number(woorden[i + 1]);
+              if (dag && jaar) {
+                return new Date(jaar, maandIndex, dag).getTime();
+              }
+            }
+          }
+
+          const fallback = Date.parse(raw);
+          return Number.isNaN(fallback) ? 0 : fallback;
         }
 
-        const fallback = Date.parse(raw);
-        return Number.isNaN(fallback) ? 0 : fallback;
-      }
+        function filterRecords(records = [], reeks, type) {
+          const target = String(reeks || "").trim().toLowerCase();
+          const standaard = String(allData.standaardReeks || "1e Provinciale Antwerpen")
+            .trim()
+            .toLowerCase();
 
-      function filterRecords(
-        records: Record<string, string>[] = [],
-        reeks: string,
-        type: "ploegen" | "wedstrijden" | "kaarten" | "topschutters"
-      ): Record<string, string>[] {
-        const target = reeks.trim().toLowerCase();
-        const standaard = (allData.standaardReeks || "1e Provinciale Antwerpen").trim().toLowerCase();
+          const filtered = records.filter((rec) => {
+            const rowReeks = pickFieldClient(rec, ["reeks", "divisie", "competitie"], "")
+              .trim()
+              .toLowerCase();
+            const matchesReeks = rowReeks ? rowReeks === target : target === standaard;
+            if (!matchesReeks) return false;
 
-        const filtered = records.filter((rec) => {
-          const rowReeks = pickFieldClient(rec, ["reeks", "divisie", "competitie"], "").trim().toLowerCase();
-          const matchesReeks = rowReeks ? rowReeks === target : target === standaard;
-          if (!matchesReeks) return false;
+            if (type === "ploegen") {
+              return pickFieldClient(rec, ["ploeg", "team", "naam"], "").trim() !== "";
+            }
+            if (type === "wedstrijden") {
+              const thuis = pickFieldClient(rec, ["thuis", "thuisploeg", "home"], "").trim();
+              const uit = pickFieldClient(rec, ["uit", "uitploeg", "away"], "").trim();
+              return thuis !== "" || uit !== "";
+            }
+            if (type === "kaarten" || type === "topschutters") {
+              return pickFieldClient(rec, ["speler", "naam", "player"], "").trim() !== "";
+            }
+            return true;
+          });
 
           if (type === "ploegen") {
-            return pickFieldClient(rec, ["ploeg", "team", "naam"], "").trim() !== "";
+            return [...filtered].sort((a, b) => {
+              const ptnDiff =
+                toNumberClient(pickFieldClient(b, ["punten", "ptn", "pts"], "0")) -
+                toNumberClient(pickFieldClient(a, ["punten", "ptn", "pts"], "0"));
+              if (ptnDiff !== 0) return ptnDiff;
+
+              const wDiff =
+                toNumberClient(pickFieldClient(b, ["w", "gewonnen"], "0")) -
+                toNumberClient(pickFieldClient(a, ["w", "gewonnen"], "0"));
+              if (wDiff !== 0) return wDiff;
+
+              const dsDiff =
+                toNumberClient(pickFieldClient(b, ["ds", "doelsaldo", "saldo"], "0")) -
+                toNumberClient(pickFieldClient(a, ["ds", "doelsaldo", "saldo"], "0"));
+              if (dsDiff !== 0) return dsDiff;
+
+              const dvDiff =
+                toNumberClient(pickFieldClient(b, ["dv", "goals voor", "doelpunten voor"], "0")) -
+                toNumberClient(pickFieldClient(a, ["dv", "goals voor", "doelpunten voor"], "0"));
+              if (dvDiff !== 0) return dvDiff;
+
+              return pickFieldClient(a, ["ploeg", "team", "naam"], "").localeCompare(
+                pickFieldClient(b, ["ploeg", "team", "naam"], ""),
+                "nl"
+              );
+            });
           }
-          if (type === "wedstrijden") {
-            const thuis = pickFieldClient(rec, ["thuis", "thuisploeg", "home"], "").trim();
-            const uit = pickFieldClient(rec, ["uit", "uitploeg", "away"], "").trim();
-            return thuis !== "" || uit !== "";
-          }
-          if (type === "kaarten" || type === "topschutters") {
-            return pickFieldClient(rec, ["speler", "naam", "player"], "").trim() !== "";
-          }
-          return true;
-        });
 
-        if (type === "ploegen") {
-          return [...filtered].sort((a, b) => {
-            const ptnDiff =
-              toNumberClient(pickFieldClient(b, ["punten", "ptn", "pts"], "0")) -
-              toNumberClient(pickFieldClient(a, ["punten", "ptn", "pts"], "0"));
-            if (ptnDiff !== 0) return ptnDiff;
-
-            const wDiff =
-              toNumberClient(pickFieldClient(b, ["w", "gewonnen"], "0")) -
-              toNumberClient(pickFieldClient(a, ["w", "gewonnen"], "0"));
-            if (wDiff !== 0) return wDiff;
-
-            const dsDiff =
-              toNumberClient(pickFieldClient(b, ["ds", "doelsaldo", "saldo"], "0")) -
-              toNumberClient(pickFieldClient(a, ["ds", "doelsaldo", "saldo"], "0"));
-            if (dsDiff !== 0) return dsDiff;
-
-            const dvDiff =
-              toNumberClient(pickFieldClient(b, ["dv", "goals voor", "doelpunten voor"], "0")) -
-              toNumberClient(pickFieldClient(a, ["dv", "goals voor", "doelpunten voor"], "0"));
-            if (dvDiff !== 0) return dvDiff;
-
-            return pickFieldClient(a, ["ploeg", "team", "naam"], "").localeCompare(
-              pickFieldClient(b, ["ploeg", "team", "naam"], ""),
-              "nl"
-            );
-          });
+          return filtered;
         }
 
-        return filtered;
-      }
-
-      function updateFilterUi(standCount: number, matchCount: number) {
-        const trimmed = clubZoekterm.trim();
-        if (clearFilterBtn) {
-          clearFilterBtn.classList.toggle("hidden", trimmed === "");
-        }
-        if (filterStatusEl) {
-          if (!trimmed) {
-            filterStatusEl.textContent = "Alle clubs zichtbaar";
-          } else {
-            filterStatusEl.textContent = `${standCount} standrij${standCount === 1 ? "" : "en"} • ${matchCount} wedstrijd${matchCount === 1 ? "" : "en"} voor "${trimmed}"`;
+        function updateFilterUi(standCount, matchCount) {
+          const trimmed = clubZoekterm.trim();
+          if (clearFilterBtn) {
+            clearFilterBtn.classList.toggle("hidden", trimmed === "");
+          }
+          if (filterStatusEl) {
+            if (!trimmed) {
+              filterStatusEl.textContent = "Alle clubs zichtbaar";
+            } else {
+              filterStatusEl.textContent = `${standCount} standrij${standCount === 1 ? "" : "en"} • ${matchCount} wedstrijd${matchCount === 1 ? "" : "en"} voor "${trimmed}"`;
+            }
           }
         }
-      }
 
-      function renderStanden(reeks: string, clubQuery = ""): number {
-        const container = document.querySelector('[data-container="standen"]');
-        if (!container) return 0;
-        const allRows = filterRecords(allData.ploegen, reeks, "ploegen");
+        function renderStanden(reeks, clubQuery = "") {
+          const container = document.querySelector('[data-container="standen"]');
+          if (!container) return 0;
+          const allRows = filterRecords(allData.ploegen, reeks, "ploegen");
 
-        if (!allRows.length) {
-          container.innerHTML = `<p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>`;
-          return 0;
-        }
+          if (!allRows.length) {
+            container.innerHTML = `<p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>`;
+            return 0;
+          }
 
-        const indexedRows = allRows.map((r, i) => ({ row: r, rang: i + 1 }));
-        const visibleRows = indexedRows.filter(({ row }) =>
-          matchesClubQuery(
-            clubQuery,
-            pickFieldClient(row, ["ploeg", "team", "naam"], Object.values(row)[1] ?? "")
-          )
-        );
-
-        if (!visibleRows.length) {
-          container.innerHTML = `<p class="empty">Geen clubs gevonden voor "${escapeHtml(clubQuery.trim())}" in het klassement.</p>`;
-          return 0;
-        }
-
-        const body = visibleRows
-          .map(({ row: r, rang }) => {
-            const rangClass = rang === 1 ? "rang-pill rang-top" : "rang-pill";
-            const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? ""));
-            const g = escapeHtml(pickFieldClient(r, ["g", "gs", "gespeeld"], "0"));
-            const w = escapeHtml(pickFieldClient(r, ["w", "gewonnen"], "0"));
-            const gl = escapeHtml(pickFieldClient(r, ["gl", "gelijk"], "0"));
-            const v = escapeHtml(pickFieldClient(r, ["v", "verloren"], "0"));
-            const dv = escapeHtml(pickFieldClient(r, ["dv", "goals voor", "doelpunten voor"], "0"));
-            const dt = escapeHtml(pickFieldClient(r, ["dt", "goals tegen", "doelpunten tegen"], "0"));
-            const ds = escapeHtml(pickFieldClient(r, ["ds", "doelsaldo", "saldo"], "0"));
-            const ptn = escapeHtml(pickFieldClient(r, ["punten", "ptn", "pts"], "0"));
-
-            return `<tr>
-              <td class="col-center"><span class="${rangClass}">${rang}</span></td>
-              <td class="col-team">${ploeg}</td>
-              <td class="col-center">${g}</td>
-              <td class="col-center">${w}</td>
-              <td class="col-center">${gl}</td>
-              <td class="col-center">${v}</td>
-              <td class="col-center">${dv}</td>
-              <td class="col-center">${dt}</td>
-              <td class="col-center">${ds}</td>
-              <td class="col-right"><span class="pts-badge">${ptn}</span></td>
-            </tr>`;
-          })
-          .join("");
-
-        container.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr>
-            <th class="col-center">Rang</th>
-            <th>Ploeg</th>
-            <th class="col-center">G</th>
-            <th class="col-center">W</th>
-            <th class="col-center">GL</th>
-            <th class="col-center">V</th>
-            <th class="col-center">DV</th>
-            <th class="col-center">DT</th>
-            <th class="col-center">DS</th>
-            <th class="col-right">Punten</th>
-          </tr></thead>
-          <tbody>${body}</tbody>
-        </table></div>`;
-
-        return visibleRows.length;
-      }
-
-      function renderWedstrijden(reeks: string, clubQuery = ""): number {
-        const container = document.querySelector('[data-container="wedstrijden"]');
-        const metaEl = document.querySelector<HTMLElement>("[data-speeldag-info]");
-        if (!container) return 0;
-
-        const rows = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
-
-        if (!rows.length) {
-          if (metaEl) metaEl.textContent = "";
-          container.innerHTML = `<p class="empty">Nog geen wedstrijden beschikbaar voor deze reeks.</p>`;
-          return 0;
-        }
-
-        const uniekeDatums = [
-          ...new Set(
-            rows
-              .map((r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim())
-              .filter((d) => d !== "")
-          ),
-        ].sort((a, b) => parseDatumMsClient(a) - parseDatumMsClient(b));
-
-        let speeldagTeller = 0;
-
-        const groepen = uniekeDatums.map((datum, idx) => {
-          const matchen = rows.filter(
-            (r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim() === datum
+          const indexedRows = allRows.map((r, i) => ({ row: r, rang: i + 1 }));
+          const visibleRows = indexedRows.filter(({ row }) =>
+            matchesClubQuery(
+              clubQuery,
+              pickFieldClient(row, ["ploeg", "team", "naam"], Object.values(row)[1] ?? "")
+            )
           );
-          const isVolledigeSpeeldag = matchen.length >= 4;
-          if (isVolledigeSpeeldag) speeldagTeller += 1;
 
-          const id = `sd-${idx + 1}`;
-          const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : datum.slice(0, 6);
-          const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
+          if (!visibleRows.length) {
+            container.innerHTML = `<p class="empty">Geen clubs gevonden voor "${escapeHtml(clubQuery.trim())}" in het klassement.</p>`;
+            return 0;
+          }
 
-          const heeftUitslagen = matchen.some((m) => {
-            const gt = pickFieldClient(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-            const gu = pickFieldClient(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-            const raw = pickFieldClient(m, ["uitslag", "score", "resultaat"], "").trim();
-            return raw !== "" || (gt !== "" && gu !== "");
-          });
+          const body = visibleRows
+            .map(({ row: r, rang }) => {
+              const rangClass = rang === 1 ? "rang-pill rang-top" : "rang-pill";
+              const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? ""));
+              const g = escapeHtml(pickFieldClient(r, ["g", "gs", "gespeeld"], "0"));
+              const w = escapeHtml(pickFieldClient(r, ["w", "gewonnen"], "0"));
+              const gl = escapeHtml(pickFieldClient(r, ["gl", "gelijk"], "0"));
+              const v = escapeHtml(pickFieldClient(r, ["v", "verloren"], "0"));
+              const dv = escapeHtml(pickFieldClient(r, ["dv", "goals voor", "doelpunten voor"], "0"));
+              const dt = escapeHtml(pickFieldClient(r, ["dt", "goals tegen", "doelpunten tegen"], "0"));
+              const ds = escapeHtml(pickFieldClient(r, ["ds", "doelsaldo", "saldo"], "0"));
+              const ptn = escapeHtml(pickFieldClient(r, ["punten", "ptn", "pts"], "0"));
 
-          return { id, knopLabel, titel, datum, matchen, heeftUitslagen };
-        });
+              return `<tr>
+                <td class="col-center"><span class="${rangClass}">${rang}</span></td>
+                <td class="col-team">${ploeg}</td>
+                <td class="col-center">${g}</td>
+                <td class="col-center">${w}</td>
+                <td class="col-center">${gl}</td>
+                <td class="col-center">${v}</td>
+                <td class="col-center">${dv}</td>
+                <td class="col-center">${dt}</td>
+                <td class="col-center">${ds}</td>
+                <td class="col-right"><span class="pts-badge">${ptn}</span></td>
+              </tr>`;
+            })
+            .join("");
 
-        const laatstGespeeld = [...groepen].reverse().find((g) => g.heeftUitslagen);
-        const actieveGroep = laatstGespeeld ?? groepen[0];
+          container.innerHTML = `<div class="table-wrap"><table>
+            <thead><tr>
+              <th class="col-center">Rang</th>
+              <th>Ploeg</th>
+              <th class="col-center">G</th>
+              <th class="col-center">W</th>
+              <th class="col-center">GL</th>
+              <th class="col-center">V</th>
+              <th class="col-center">DV</th>
+              <th class="col-center">DT</th>
+              <th class="col-center">DS</th>
+              <th class="col-right">Punten</th>
+            </tr></thead>
+            <tbody>${body}</tbody>
+          </table></div>`;
 
-        if (metaEl && actieveGroep) {
-          metaEl.textContent = `${actieveGroep.titel} • ${actieveGroep.datum}`;
+          return visibleRows.length;
         }
 
-        let activeVisibleMatches = 0;
+        function renderWedstrijden(reeks, clubQuery = "") {
+          const container = document.querySelector('[data-container="wedstrijden"]');
+          const metaEl = document.querySelector("[data-speeldag-info]");
+          if (!container) return 0;
 
-        const knoppenHtml = groepen
-          .map((g) => {
-            const activeClass = g.id === actieveGroep.id ? "sd-btn active" : "sd-btn";
-            return `<button type="button" class="${activeClass}" data-sd-target="${escapeHtml(g.id)}" data-sd-info="${escapeHtml(`${g.titel} • ${g.datum}`)}">${escapeHtml(g.knopLabel)}</button>`;
-          })
-          .join("");
+          const rows = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
 
-        const panelsHtml = groepen
-          .map((g) => {
-            const hiddenClass = g.id === actieveGroep.id ? "table-wrap sd-panel" : "table-wrap sd-panel hidden";
-            const filteredMatchen = g.matchen.filter((r) =>
-              matchesClubQuery(
-                clubQuery,
-                pickFieldClient(r, ["thuis", "thuisploeg", "home"], ""),
-                pickFieldClient(r, ["uit", "uitploeg", "away"], "")
-              )
+          if (!rows.length) {
+            if (metaEl) metaEl.textContent = "";
+            container.innerHTML = `<p class="empty">Nog geen wedstrijden beschikbaar voor deze reeks.</p>`;
+            return 0;
+          }
+
+          const uniekeDatums = [
+            ...new Set(
+              rows
+                .map((r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim())
+                .filter((d) => d !== "")
+            ),
+          ].sort((a, b) => parseDatumMsClient(a) - parseDatumMsClient(b));
+
+          let speeldagTeller = 0;
+
+          const groepen = uniekeDatums.map((datum, idx) => {
+            const matchen = rows.filter(
+              (r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim() === datum
             );
+            const isVolledigeSpeeldag = matchen.length >= 4;
+            if (isVolledigeSpeeldag) speeldagTeller += 1;
 
-            if (g.id === actieveGroep.id) {
-              activeVisibleMatches = filteredMatchen.length;
-            }
+            const id = `sd-${idx + 1}`;
+            const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : datum.slice(0, 6);
+            const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
 
-            if (!filteredMatchen.length) {
-              const legeTekst = clubQuery.trim()
-                ? `Geen wedstrijden gevonden voor "${escapeHtml(clubQuery.trim())}" op deze speeldag.`
-                : "Geen wedstrijden op deze speeldag.";
-              return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">${legeTekst}</p></div>`;
-            }
+            const heeftUitslagen = matchen.some((m) => {
+              const gt = pickFieldClient(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
+              const gu = pickFieldClient(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
+              const raw = pickFieldClient(m, ["uitslag", "score", "resultaat"], "").trim();
+              return raw !== "" || (gt !== "" && gu !== "");
+            });
 
-            const rowsHtml = filteredMatchen
-              .map((r) => {
-                const datum = escapeHtml(pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-"));
-                const thuis = escapeHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
-                const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
-                const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-                const gUit = pickFieldClient(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-                const isGespeeld = rawUitslag !== "" || (gThuis !== "" && gUit !== "");
-                const uitslagTekst = escapeHtml(rawUitslag || `${gThuis} - ${gUit}`);
-                const uit = escapeHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
+            return { id, knopLabel, titel, datum, matchen, heeftUitslagen };
+          });
 
-                return `<tr>
-                  <td>${datum}</td>
-                  <td class="col-team">${thuis}</td>
-                  <td class="col-center">${
-                    isGespeeld
-                      ? `<span class="score-pill">${uitslagTekst}</span>`
-                      : `<span class="score-upcoming">vs</span>`
-                  }</td>
-                  <td class="col-team">${uit}</td>
-                </tr>`;
-              })
-              .join("");
+          const laatstGespeeld = [...groepen].reverse().find((g) => g.heeftUitslagen);
+          const actieveGroep = laatstGespeeld ?? groepen[0];
 
-            return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><table>
-              <thead><tr>
-                <th>Datum</th>
-                <th>Thuis</th>
-                <th class="col-center">Uitslag</th>
-                <th>Uit</th>
-              </tr></thead>
-              <tbody>${rowsHtml}</tbody>
-            </table></div>`;
-          })
-          .join("");
+          if (metaEl && actieveGroep) {
+            metaEl.textContent = `${actieveGroep.titel} • ${actieveGroep.datum}`;
+          }
 
-        container.innerHTML = `<div class="speeldag-bar" role="tablist" aria-label="Kies een speeldag">${knoppenHtml}</div>${panelsHtml}`;
+          let activeVisibleMatches = 0;
 
-        const sdBtns = Array.from(container.querySelectorAll<HTMLButtonElement>(".sd-btn"));
-        const sdPanels = Array.from(container.querySelectorAll<HTMLElement>(".sd-panel"));
+          const knoppenHtml = groepen
+            .map((g) => {
+              const activeClass = g.id === actieveGroep.id ? "sd-btn active" : "sd-btn";
+              return `<button type="button" class="${activeClass}" data-sd-target="${escapeHtml(g.id)}" data-sd-info="${escapeHtml(`${g.titel} • ${g.datum}`)}">${escapeHtml(g.knopLabel)}</button>`;
+            })
+            .join("");
 
-        sdBtns.forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const targetId = btn.dataset.sdTarget;
-            sdBtns.forEach((b) => b.classList.toggle("active", b === btn));
-            sdPanels.forEach((p) => {
-              const isMatch = p.dataset.sdPanel === targetId;
-              p.classList.toggle("hidden", !isMatch);
-              if (isMatch) {
-                const visibleRowCount = p.querySelectorAll("tbody tr").length;
-                updateFilterUi(
-                  document.querySelectorAll('[data-container="standen"] tbody tr').length,
-                  visibleRowCount
-                );
+          const panelsHtml = groepen
+            .map((g) => {
+              const hiddenClass = g.id === actieveGroep.id ? "table-wrap sd-panel" : "table-wrap sd-panel hidden";
+              const filteredMatchen = g.matchen.filter((r) =>
+                matchesClubQuery(
+                  clubQuery,
+                  pickFieldClient(r, ["thuis", "thuisploeg", "home"], ""),
+                  pickFieldClient(r, ["uit", "uitploeg", "away"], "")
+                )
+              );
+
+              if (g.id === actieveGroep.id) {
+                activeVisibleMatches = filteredMatchen.length;
+              }
+
+              if (!filteredMatchen.length) {
+                const legeTekst = clubQuery.trim()
+                  ? `Geen wedstrijden gevonden voor "${escapeHtml(clubQuery.trim())}" op deze speeldag.`
+                  : "Geen wedstrijden op deze speeldag.";
+                return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">${legeTekst}</p></div>`;
+              }
+
+              const rowsHtml = filteredMatchen
+                .map((r) => {
+                  const datum = escapeHtml(pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-"));
+                  const thuis = escapeHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
+                  const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
+                  const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
+                  const gUit = pickFieldClient(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
+                  const isGespeeld = rawUitslag !== "" || (gThuis !== "" && gUit !== "");
+                  const uitslagTekst = escapeHtml(rawUitslag || `${gThuis} - ${gUit}`);
+                  const uit = escapeHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
+
+                  return `<tr>
+                    <td>${datum}</td>
+                    <td class="col-team">${thuis}</td>
+                    <td class="col-center">${
+                      isGespeeld
+                        ? `<span class="score-pill">${uitslagTekst}</span>`
+                        : `<span class="score-upcoming">vs</span>`
+                    }</td>
+                    <td class="col-team">${uit}</td>
+                  </tr>`;
+                })
+                .join("");
+
+              return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><table>
+                <thead><tr>
+                  <th>Datum</th>
+                  <th>Thuis</th>
+                  <th class="col-center">Uitslag</th>
+                  <th>Uit</th>
+                </tr></thead>
+                <tbody>${rowsHtml}</tbody>
+              </table></div>`;
+            })
+            .join("");
+
+          container.innerHTML = `<div class="speeldag-bar" role="tablist" aria-label="Kies een speeldag">${knoppenHtml}</div>${panelsHtml}`;
+
+          const sdBtns = Array.from(container.querySelectorAll(".sd-btn"));
+          const sdPanels = Array.from(container.querySelectorAll(".sd-panel"));
+
+          sdBtns.forEach((btn) => {
+            btn.addEventListener("click", () => {
+              const targetId = btn.dataset.sdTarget;
+              sdBtns.forEach((b) => b.classList.toggle("active", b === btn));
+              sdPanels.forEach((p) => {
+                const isMatch = p.dataset.sdPanel === targetId;
+                p.classList.toggle("hidden", !isMatch);
+                if (isMatch) {
+                  const visibleRowCount = p.querySelectorAll("tbody tr").length;
+                  updateFilterUi(
+                    document.querySelectorAll('[data-container="standen"] tbody tr').length,
+                    visibleRowCount
+                  );
+                }
+              });
+              if (metaEl && btn.dataset.sdInfo) {
+                metaEl.textContent = btn.dataset.sdInfo;
               }
             });
-            if (metaEl && btn.dataset.sdInfo) {
-              metaEl.textContent = btn.dataset.sdInfo;
+          });
+
+          return activeVisibleMatches;
+        }
+
+        function renderKaarten(reeks) {
+          const container = document.querySelector('[data-container="kaarten"]');
+          if (!container) return;
+          const rows = filterRecords(allData.kaarten, reeks, "kaarten");
+
+          if (!rows.length) {
+            container.innerHTML = `<p class="empty">Nog geen kaarten geregistreerd voor deze reeks.</p>`;
+            return;
+          }
+
+          const body = rows
+            .map((r) => {
+              const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
+              const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
+              const geel = escapeHtml(pickFieldClient(r, ["geel", "gele kaarten", "yellow"], "0"));
+              const rood = escapeHtml(pickFieldClient(r, ["rood", "rode kaarten", "red"], "0"));
+
+              return `<tr>
+                <td class="col-team">${speler}</td>
+                <td>${ploeg}</td>
+                <td class="col-center"><span class="card-yellow">${geel}</span></td>
+                <td class="col-center"><span class="card-red">${rood}</span></td>
+              </tr>`;
+            })
+            .join("");
+
+          container.innerHTML = `<div class="table-wrap"><table>
+            <thead><tr>
+              <th>Speler</th>
+              <th>Ploeg</th>
+              <th class="col-center">Geel</th>
+              <th class="col-center">Rood</th>
+            </tr></thead>
+            <tbody>${body}</tbody>
+          </table></div>`;
+        }
+
+        function renderTopschutters(reeks) {
+          const container = document.querySelector('[data-container="topschutters"]');
+          if (!container) return;
+          const rows = filterRecords(allData.topschutters, reeks, "topschutters");
+
+          if (!rows.length) {
+            container.innerHTML = `<p class="empty">Nog geen topschutters geregistreerd voor deze reeks.</p>`;
+            return;
+          }
+
+          const body = rows
+            .map((r) => {
+              const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
+              const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
+              const doelpunten = escapeHtml(pickFieldClient(r, ["doelpunten", "goals", "treffers"], "0"));
+
+              return `<tr>
+                <td class="col-team">${speler}</td>
+                <td>${ploeg}</td>
+                <td class="col-right"><span class="pts-badge">${doelpunten}</span></td>
+              </tr>`;
+            })
+            .join("");
+
+          container.innerHTML = `<div class="table-wrap"><table>
+            <thead><tr>
+              <th>Speler</th>
+              <th>Ploeg</th>
+              <th class="col-right">Doelpunten</th>
+            </tr></thead>
+            <tbody>${body}</tbody>
+          </table></div>`;
+        }
+
+        function resolveReeksFromParam(param) {
+          if (!param) return null;
+          const rawLower = String(param).trim().toLowerCase();
+          const paramSlug = slugify(param);
+
+          return (
+            reeksenList.find(
+              (r) => String(r).trim().toLowerCase() === rawLower || slugify(r) === paramSlug
+            ) ?? null
+          );
+        }
+
+        function refreshFilteredSections() {
+          const standCount = renderStanden(huidigeReeks, clubZoekterm);
+          const matchCount = renderWedstrijden(huidigeReeks, clubZoekterm);
+          updateFilterUi(standCount, matchCount);
+        }
+
+        function applyReeks(reeks, syncUrl = true) {
+          if (!reeks) return;
+          huidigeReeks = reeks;
+          titelEls.forEach((el) => {
+            el.textContent = reeks;
+          });
+          document.title = `MatchPulse — ${reeks}`;
+
+          if (selectEl && selectEl.value !== reeks) {
+            selectEl.value = reeks;
+          }
+
+          dropdownItems.forEach((link) => {
+            link.classList.toggle("active", link.dataset.reeksName === reeks);
+          });
+
+          if (syncUrl && window.history && window.history.replaceState) {
+            const url = new URL(window.location.href);
+            url.searchParams.set("reeks", slugify(reeks));
+            window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
+          }
+
+          refreshFilteredSections();
+          renderKaarten(reeks);
+          renderTopschutters(reeks);
+        }
+
+        if (clubSearchEl) {
+          clubSearchEl.addEventListener("input", () => {
+            clubZoekterm = clubSearchEl.value;
+            refreshFilteredSections();
+          });
+        }
+
+        if (clearFilterBtn && clubSearchEl) {
+          clearFilterBtn.addEventListener("click", () => {
+            clubSearchEl.value = "";
+            clubZoekterm = "";
+            refreshFilteredSections();
+            clubSearchEl.focus();
+          });
+        }
+
+        const initialUrlParams = new URLSearchParams(window.location.search);
+        const matchedReeks = resolveReeksFromParam(initialUrlParams.get("reeks"));
+        const startReeks = matchedReeks || (selectEl && selectEl.value) || allData.standaardReeks;
+
+        applyReeks(startReeks, Boolean(matchedReeks));
+
+        if (selectEl) {
+          selectEl.addEventListener("change", () => {
+            applyReeks(selectEl.value, true);
+          });
+        }
+
+        function closeDropdown() {
+          if (dropdownMenu && dropdownToggle) {
+            dropdownMenu.classList.remove("open");
+            dropdownToggle.setAttribute("aria-expanded", "false");
+          }
+        }
+
+        if (dropdownToggle && dropdownMenu && dropdownWrap) {
+          dropdownToggle.addEventListener("click", (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            const isOpen = dropdownMenu.classList.toggle("open");
+            dropdownToggle.setAttribute("aria-expanded", String(isOpen));
+          });
+
+          dropdownItems.forEach((link) => {
+            link.addEventListener("click", (event) => {
+              event.preventDefault();
+              const chosenSlug = link.dataset.reeksSlug || "";
+              const chosenName = resolveReeksFromParam(chosenSlug) || link.dataset.reeksName;
+              closeDropdown();
+              if (chosenName) {
+                applyReeks(chosenName, true);
+              }
+            });
+          });
+
+          document.addEventListener("click", (event) => {
+            if (!dropdownWrap.contains(event.target)) {
+              closeDropdown();
             }
           });
-        });
 
-        return activeVisibleMatches;
-      }
-
-      function renderKaarten(reeks: string) {
-        const container = document.querySelector('[data-container="kaarten"]');
-        if (!container) return;
-        const rows = filterRecords(allData.kaarten, reeks, "kaarten");
-
-        if (!rows.length) {
-          container.innerHTML = `<p class="empty">Nog geen kaarten geregistreerd voor deze reeks.</p>`;
-          return;
-        }
-
-        const body = rows
-          .map((r) => {
-            const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
-            const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
-            const geel = escapeHtml(pickFieldClient(r, ["geel", "gele kaarten", "yellow"], "0"));
-            const rood = escapeHtml(pickFieldClient(r, ["rood", "rode kaarten", "red"], "0"));
-
-            return `<tr>
-              <td class="col-team">${speler}</td>
-              <td>${ploeg}</td>
-              <td class="col-center"><span class="card-yellow">${geel}</span></td>
-              <td class="col-center"><span class="card-red">${rood}</span></td>
-            </tr>`;
-          })
-          .join("");
-
-        container.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr>
-            <th>Speler</th>
-            <th>Ploeg</th>
-            <th class="col-center">Geel</th>
-            <th class="col-center">Rood</th>
-          </tr></thead>
-          <tbody>${body}</tbody>
-        </table></div>`;
-      }
-
-      function renderTopschutters(reeks: string) {
-        const container = document.querySelector('[data-container="topschutters"]');
-        if (!container) return;
-        const rows = filterRecords(allData.topschutters, reeks, "topschutters");
-
-        if (!rows.length) {
-          container.innerHTML = `<p class="empty">Nog geen topschutters geregistreerd voor deze reeks.</p>`;
-          return;
-        }
-
-        const body = rows
-          .map((r) => {
-            const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
-            const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
-            const doelpunten = escapeHtml(pickFieldClient(r, ["doelpunten", "goals", "treffers"], "0"));
-
-            return `<tr>
-              <td class="col-team">${speler}</td>
-              <td>${ploeg}</td>
-              <td class="col-right"><span class="pts-badge">${doelpunten}</span></td>
-            </tr>`;
-          })
-          .join("");
-
-        container.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr>
-            <th>Speler</th>
-            <th>Ploeg</th>
-            <th class="col-right">Doelpunten</th>
-          </tr></thead>
-          <tbody>${body}</tbody>
-        </table></div>`;
-      }
-
-      function resolveReeksFromParam(param: string | null): string | null {
-        if (!param) return null;
-        const list: string[] = Array.isArray(allData.reeksen) ? allData.reeksen : [];
-        const rawLower = param.trim().toLowerCase();
-        const paramSlug = slugify(param);
-
-        return (
-          list.find(
-            (r) => r.trim().toLowerCase() === rawLower || slugify(r) === paramSlug
-          ) ?? null
-        );
-      }
-
-      function refreshFilteredSections() {
-        const standCount = renderStanden(huidigeReeks, clubZoekterm);
-        const matchCount = renderWedstrijden(huidigeReeks, clubZoekterm);
-        updateFilterUi(standCount, matchCount);
-      }
-
-      function applyReeks(reeks: string, syncUrl = true) {
-        huidigeReeks = reeks;
-        titelEls.forEach((el) => {
-          el.textContent = reeks;
-        });
-        document.title = `MatchPulse — ${reeks}`;
-
-        if (selectEl && selectEl.value !== reeks) {
-          selectEl.value = reeks;
-        }
-
-        dropdownItems.forEach((btn) => {
-          btn.classList.toggle("active", btn.dataset.reeksChoice === reeks);
-        });
-
-        if (syncUrl && window.history && window.history.replaceState) {
-          const url = new URL(window.location.href);
-          url.searchParams.set("reeks", slugify(reeks));
-          window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
-        }
-
-        refreshFilteredSections();
-        renderKaarten(reeks);
-        renderTopschutters(reeks);
-      }
-
-      if (clubSearchEl) {
-        clubSearchEl.addEventListener("input", () => {
-          clubZoekterm = clubSearchEl.value;
-          refreshFilteredSections();
-        });
-      }
-
-      if (clearFilterBtn && clubSearchEl) {
-        clearFilterBtn.addEventListener("click", () => {
-          clubSearchEl.value = "";
-          clubZoekterm = "";
-          refreshFilteredSections();
-          clubSearchEl.focus();
-        });
-      }
-
-      const initialUrlParams = new URLSearchParams(window.location.search);
-      const matchedReeks = resolveReeksFromParam(initialUrlParams.get("reeks"));
-      const startReeks = matchedReeks || (selectEl && selectEl.value) || allData.standaardReeks;
-
-      applyReeks(startReeks, Boolean(matchedReeks));
-
-      if (selectEl) {
-        selectEl.addEventListener("change", () => {
-          applyReeks(selectEl.value, true);
-        });
-      }
-
-      function closeDropdown() {
-        if (dropdownMenu && dropdownToggle) {
-          dropdownMenu.classList.remove("open");
-          dropdownToggle.setAttribute("aria-expanded", "false");
-        }
-      }
-
-      if (dropdownToggle && dropdownMenu && dropdownWrap) {
-        dropdownToggle.addEventListener("click", (event) => {
-          event.stopPropagation();
-          const isOpen = dropdownMenu.classList.toggle("open");
-          dropdownToggle.setAttribute("aria-expanded", String(isOpen));
-        });
-
-        dropdownItems.forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const chosen = btn.dataset.reeksChoice;
-            if (chosen) {
-              applyReeks(chosen, true);
+          document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") {
+              closeDropdown();
             }
-            closeDropdown();
           });
-        });
-
-        document.addEventListener("click", (event) => {
-          if (!dropdownWrap.contains(event.target as Node)) {
-            closeDropdown();
-          }
-        });
-
-        document.addEventListener("keydown", (event) => {
-          if (event.key === "Escape") {
-            closeDropdown();
-          }
-        });
-      }
+        }
+      })();
     </script>
   </body>
 </html>
