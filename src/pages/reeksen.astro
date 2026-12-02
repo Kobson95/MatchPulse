@@ -31,6 +31,32 @@ const initialWedstrijden = filterByReeks(data.wedstrijden, initialReeks, "wedstr
 const initialKaarten = filterByReeks(data.kaarten, initialReeks, "kaarten");
 const initialTopschutters = filterByReeks(data.topschutters, initialReeks, "topschutters");
 
+const sheetUpdateTekst =
+  (data as { homepageTeksten?: Record<string, string> }).homepageTeksten?.[
+    "laatst_bijgewerkt"
+  ] ||
+  (data as { homepageTeksten?: Record<string, string> }).homepageTeksten?.[
+    "bijgewerkt"
+  ] ||
+  (data as { homepageTeksten?: Record<string, string> }).homepageTeksten?.[
+    "update"
+  ] ||
+  "";
+
+const buildTimestampLabel = new Intl.DateTimeFormat("nl-BE", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Brussels",
+}).format(new Date());
+
+const updatedLabel =
+  sheetUpdateTekst.trim() !== ""
+    ? sheetUpdateTekst.trim()
+    : `Bijgewerkt • ${buildTimestampLabel}`;
+
 const NL_MAANDEN: Record<string, number> = {
   januari: 0,
   februari: 1,
@@ -73,6 +99,75 @@ function parseDatumMs(datumStr: string): number {
   return Number.isNaN(fallback) ? 0 : fallback;
 }
 
+function parseScorePair(matchRow: Record<string, string>): [number, number] | null {
+  const gtRaw = pickField(
+    matchRow,
+    ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
+    ""
+  ).trim();
+  const guRaw = pickField(
+    matchRow,
+    ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
+    ""
+  ).trim();
+
+  if (gtRaw !== "" && guRaw !== "") {
+    const gt = Number(gtRaw.replace(",", "."));
+    const gu = Number(guRaw.replace(",", "."));
+    if (Number.isFinite(gt) && Number.isFinite(gu)) {
+      return [gt, gu];
+    }
+  }
+
+  const rawUitslag = pickField(matchRow, ["uitslag", "score", "resultaat"], "").trim();
+  const match = rawUitslag.match(/(\d+)\s*[-–:]\s*(\d+)/);
+  if (match) {
+    return [Number(match[1]), Number(match[2])];
+  }
+
+  return null;
+}
+
+function getTeamFormServer(
+  teamName: string,
+  wedstrijdenRows: Record<string, string>[],
+  limit = 5
+): ("W" | "G" | "V")[] {
+  const target = String(teamName || "").trim().toLowerCase();
+  if (!target) return [];
+
+  const played = wedstrijdenRows
+    .map((r, idx) => {
+      const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "").trim();
+      const uit = pickField(r, ["uit", "uitploeg", "away"], "").trim();
+      const isHome = thuis.toLowerCase() === target;
+      const isAway = uit.toLowerCase() === target;
+      if (!isHome && !isAway) return null;
+
+      const score = parseScorePair(r);
+      if (!score) return null;
+
+      const [gt, gu] = score;
+      let result: "W" | "G" | "V";
+      if (gt === gu) {
+        result = "G";
+      } else if (isHome) {
+        result = gt > gu ? "W" : "V";
+      } else {
+        result = gu > gt ? "W" : "V";
+      }
+
+      const datumStr = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+      const ts = parseDatumMs(datumStr);
+
+      return { result, ts, idx };
+    })
+    .filter((item): item is { result: "W" | "G" | "V"; ts: number; idx: number } => item !== null)
+    .sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx));
+
+  return played.slice(-limit).map((p) => p.result);
+}
+
 function groepeerPerSpeeldag(rows: Record<string, string>[]) {
   const uniekeDatums = [
     ...new Set(
@@ -96,12 +191,7 @@ function groepeerPerSpeeldag(rows: Record<string, string>[]) {
     const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : datum.slice(0, 6);
     const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
 
-    const heeftUitslagen = matchen.some((m) => {
-      const gt = pickField(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-      const gu = pickField(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-      const raw = pickField(m, ["uitslag", "score", "resultaat"], "").trim();
-      return raw !== "" || (gt !== "" && gu !== "");
-    });
+    const heeftUitslagen = matchen.some((m) => parseScorePair(m) !== null);
 
     return {
       id,
@@ -142,6 +232,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       *, *::before, *::after {
         box-sizing: border-box;
       }
+      html {
+        scroll-behavior: smooth;
+      }
       body {
         margin: 0;
         font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -165,7 +258,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       main.wrap {
         padding-top: 1.25rem;
-        padding-bottom: 2.5rem;
+        padding-bottom: 4.5rem;
       }
       .top-bar {
         display: flex;
@@ -297,11 +390,18 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         outline: 2px solid var(--accent);
         outline-offset: 1px;
       }
+      .sub-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.65rem;
+        flex-wrap: wrap;
+        margin-top: 0.75rem;
+      }
       .section-nav {
         display: flex;
         gap: 0.5rem;
         flex-wrap: wrap;
-        margin-top: 0.75rem;
       }
       .section-nav a {
         text-decoration: none;
@@ -317,7 +417,42 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         color: var(--text);
         border-color: var(--accent);
       }
+      .meta-actions {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+      }
+      .updated-pill {
+        font-size: 0.78rem;
+        color: var(--muted);
+        background: rgba(23, 32, 51, 0.75);
+        border: 1px solid var(--border);
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+      }
+      .copy-link-btn {
+        background: var(--card);
+        color: var(--text);
+        border: 1px solid #334155;
+        border-radius: 999px;
+        padding: 0.25rem 0.72rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+      }
+      .copy-link-btn:hover {
+        border-color: var(--accent);
+        color: #4ade80;
+      }
+      .copy-link-btn.copied {
+        background: var(--accent-soft);
+        border-color: rgba(34, 197, 94, 0.5);
+        color: #4ade80;
+      }
 
+      /* Clubzoekfilter balk */
       .filter-toolbar {
         background: var(--card);
         border: 1px solid var(--border);
@@ -496,6 +631,40 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         font-weight: 600;
         min-width: 180px;
       }
+      .form-pills {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+      }
+      .form-badge {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.35rem;
+        height: 1.35rem;
+        border-radius: 5px;
+        font-size: 0.72rem;
+        font-weight: 800;
+      }
+      .form-w {
+        background: rgba(34, 197, 94, 0.18);
+        color: #4ade80;
+        border: 1px solid rgba(34, 197, 94, 0.35);
+      }
+      .form-g {
+        background: rgba(148, 163, 184, 0.16);
+        color: #cbd5e1;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+      }
+      .form-v {
+        background: rgba(248, 113, 113, 0.18);
+        color: #fca5a5;
+        border: 1px solid rgba(248, 113, 113, 0.35);
+      }
+      .form-empty {
+        color: var(--muted);
+        font-size: 0.8rem;
+      }
       .rang-pill {
         display: inline-flex;
         align-items: center;
@@ -571,6 +740,36 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         margin: 0;
         padding: 1.1rem;
       }
+      .scroll-top-btn {
+        position: fixed;
+        right: 1.15rem;
+        bottom: 1.15rem;
+        z-index: 35;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.58rem 0.88rem;
+        border-radius: 999px;
+        border: 1px solid rgba(34, 197, 94, 0.45);
+        background: rgba(17, 24, 39, 0.94);
+        color: #4ade80;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(8px);
+        transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.15s ease;
+      }
+      .scroll-top-btn.visible {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0);
+      }
+      .scroll-top-btn:hover {
+        background: var(--accent-soft);
+      }
     </style>
   </head>
   <body id="top">
@@ -625,12 +824,26 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           </div>
         </div>
 
-        <nav class="section-nav" aria-label="Secties">
-          <a href="#standen">Standen</a>
-          <a href="#wedstrijden">Wedstrijden</a>
-          <a href="#kaarten">Kaarten</a>
-          <a href="#topschutters">Topschutters</a>
-        </nav>
+        <div class="sub-header-row">
+          <nav class="section-nav" aria-label="Secties">
+            <a href="#standen">Standen</a>
+            <a href="#wedstrijden">Wedstrijden</a>
+            <a href="#kaarten">Kaarten</a>
+            <a href="#topschutters">Topschutters</a>
+          </nav>
+
+          <div class="meta-actions">
+            <span class="updated-pill">{updatedLabel}</span>
+            <button
+              type="button"
+              id="copy-reeks-link"
+              class="copy-link-btn"
+              title="Kopieer directe link naar deze reeks"
+            >
+              Kopieer link
+            </button>
+          </div>
+        </div>
       </div>
     </header>
 
@@ -674,12 +887,15 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                     <th class="col-center">DV</th>
                     <th class="col-center">DT</th>
                     <th class="col-center">DS</th>
+                    <th class="col-center">Vorm</th>
                     <th class="col-right">Punten</th>
                   </tr>
                 </thead>
                 <tbody>
                   {initialPloegen.map((r, i) => {
                     const rang = i + 1;
+                    const teamName = pickField(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
+                    const form = getTeamFormServer(teamName, initialWedstrijden, 5);
                     return (
                       <tr>
                         <td class="col-center">
@@ -687,9 +903,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                             {rang}
                           </span>
                         </td>
-                        <td class="col-team">
-                          {pickField(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "")}
-                        </td>
+                        <td class="col-team">{teamName}</td>
                         <td class="col-center">{pickField(r, ["g", "gs", "gespeeld"], "0")}</td>
                         <td class="col-center">{pickField(r, ["w", "gewonnen"], "0")}</td>
                         <td class="col-center">{pickField(r, ["gl", "gelijk"], "0")}</td>
@@ -697,6 +911,27 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                         <td class="col-center">{pickField(r, ["dv", "goals voor", "doelpunten voor"], "0")}</td>
                         <td class="col-center">{pickField(r, ["dt", "goals tegen", "doelpunten tegen"], "0")}</td>
                         <td class="col-center">{pickField(r, ["ds", "doelsaldo", "saldo"], "0")}</td>
+                        <td class="col-center">
+                          {form.length > 0 ? (
+                            <span class="form-pills" aria-label={`Laatste ${form.length} wedstrijden: ${form.join(", ")}`}>
+                              {form.map((res) => (
+                                <span
+                                  class={
+                                    res === "W"
+                                      ? "form-badge form-w"
+                                      : res === "G"
+                                      ? "form-badge form-g"
+                                      : "form-badge form-v"
+                                  }
+                                >
+                                  {res}
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span class="form-empty">—</span>
+                          )}
+                        </td>
                         <td class="col-right">
                           <span class="pts-badge">{pickField(r, ["punten", "ptn", "pts"], "0")}</span>
                         </td>
@@ -866,6 +1101,16 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       </section>
     </main>
 
+    <button
+      type="button"
+      id="scroll-top-btn"
+      class="scroll-top-btn"
+      aria-label="Terug naar boven"
+    >
+      <span aria-hidden="true">↑</span>
+      <span>Top</span>
+    </button>
+
     <script
       type="application/json"
       id="matchpulse-data"
@@ -894,6 +1139,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const clubSearchEl = document.getElementById("club-search");
         const clearFilterBtn = document.getElementById("clear-club-filter");
         const filterStatusEl = document.getElementById("club-filter-status");
+        const copyLinkBtn = document.getElementById("copy-reeks-link");
+        const scrollTopBtn = document.getElementById("scroll-top-btn");
 
         const reeksenList = Array.isArray(allData.reeksen) ? allData.reeksen : [];
         let huidigeReeks = allData.initialReeks || allData.standaardReeks || reeksenList[0] || "";
@@ -982,6 +1229,89 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           return Number.isNaN(fallback) ? 0 : fallback;
         }
 
+        function parseScorePairClient(matchRow) {
+          const gtRaw = pickFieldClient(
+            matchRow,
+            ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
+            ""
+          ).trim();
+          const guRaw = pickFieldClient(
+            matchRow,
+            ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
+            ""
+          ).trim();
+
+          if (gtRaw !== "" && guRaw !== "") {
+            const gt = Number(gtRaw.replace(",", "."));
+            const gu = Number(guRaw.replace(",", "."));
+            if (Number.isFinite(gt) && Number.isFinite(gu)) {
+              return [gt, gu];
+            }
+          }
+
+          const rawUitslag = pickFieldClient(matchRow, ["uitslag", "score", "resultaat"], "").trim();
+          const match = rawUitslag.match(/(\d+)\s*[-–:]\s*(\d+)/);
+          if (match) {
+            return [Number(match[1]), Number(match[2])];
+          }
+
+          return null;
+        }
+
+        function getTeamFormClient(teamName, wedstrijdenRows, limit = 5) {
+          const target = String(teamName || "").trim().toLowerCase();
+          if (!target) return [];
+
+          const played = (wedstrijdenRows || [])
+            .map((r, idx) => {
+              const thuis = pickFieldClient(r, ["thuis", "thuisploeg", "home"], "").trim();
+              const uit = pickFieldClient(r, ["uit", "uitploeg", "away"], "").trim();
+              const isHome = thuis.toLowerCase() === target;
+              const isAway = uit.toLowerCase() === target;
+              if (!isHome && !isAway) return null;
+
+              const score = parseScorePairClient(r);
+              if (!score) return null;
+
+              const [gt, gu] = score;
+              let result;
+              if (gt === gu) {
+                result = "G";
+              } else if (isHome) {
+                result = gt > gu ? "W" : "V";
+              } else {
+                result = gu > gt ? "W" : "V";
+              }
+
+              const datumStr = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+              const ts = parseDatumMsClient(datumStr);
+
+              return { result, ts, idx };
+            })
+            .filter(Boolean)
+            .sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx));
+
+          return played.slice(-limit).map((p) => p.result);
+        }
+
+        function renderFormHtml(formArr) {
+          if (!Array.isArray(formArr) || formArr.length === 0) {
+            return `<span class="form-empty">—</span>`;
+          }
+          const pills = formArr
+            .map((res) => {
+              const cls =
+                res === "W"
+                  ? "form-badge form-w"
+                  : res === "G"
+                  ? "form-badge form-g"
+                  : "form-badge form-v";
+              return `<span class="${cls}">${escapeHtml(res)}</span>`;
+            })
+            .join("");
+          return `<span class="form-pills" aria-label="Laatste ${formArr.length} wedstrijden: ${escapeHtml(formArr.join(", "))}">${pills}</span>`;
+        }
+
         function filterRecords(records = [], reeks, type) {
           const target = String(reeks || "").trim().toLowerCase();
           const standaard = String(allData.standaardReeks || "1e Provinciale Antwerpen")
@@ -1059,6 +1389,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           const container = document.querySelector('[data-container="standen"]');
           if (!container) return 0;
           const allRows = filterRecords(allData.ploegen, reeks, "ploegen");
+          const reeksWedstrijden = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
 
           if (!allRows.length) {
             container.innerHTML = `<p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>`;
@@ -1081,7 +1412,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           const body = visibleRows
             .map(({ row: r, rang }) => {
               const rangClass = rang === 1 ? "rang-pill rang-top" : "rang-pill";
-              const ploeg = escapeHtml(pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? ""));
+              const rawTeam = pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
+              const ploeg = escapeHtml(rawTeam);
               const g = escapeHtml(pickFieldClient(r, ["g", "gs", "gespeeld"], "0"));
               const w = escapeHtml(pickFieldClient(r, ["w", "gewonnen"], "0"));
               const gl = escapeHtml(pickFieldClient(r, ["gl", "gelijk"], "0"));
@@ -1089,6 +1421,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
               const dv = escapeHtml(pickFieldClient(r, ["dv", "goals voor", "doelpunten voor"], "0"));
               const dt = escapeHtml(pickFieldClient(r, ["dt", "goals tegen", "doelpunten tegen"], "0"));
               const ds = escapeHtml(pickFieldClient(r, ["ds", "doelsaldo", "saldo"], "0"));
+              const formHtml = renderFormHtml(getTeamFormClient(rawTeam, reeksWedstrijden, 5));
               const ptn = escapeHtml(pickFieldClient(r, ["punten", "ptn", "pts"], "0"));
 
               return `<tr>
@@ -1101,6 +1434,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 <td class="col-center">${dv}</td>
                 <td class="col-center">${dt}</td>
                 <td class="col-center">${ds}</td>
+                <td class="col-center">${formHtml}</td>
                 <td class="col-right"><span class="pts-badge">${ptn}</span></td>
               </tr>`;
             })
@@ -1117,6 +1451,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
               <th class="col-center">DV</th>
               <th class="col-center">DT</th>
               <th class="col-center">DS</th>
+              <th class="col-center">Vorm</th>
               <th class="col-right">Punten</th>
             </tr></thead>
             <tbody>${body}</tbody>
@@ -1159,12 +1494,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : datum.slice(0, 6);
             const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
 
-            const heeftUitslagen = matchen.some((m) => {
-              const gt = pickFieldClient(m, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-              const gu = pickFieldClient(m, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-              const raw = pickFieldClient(m, ["uitslag", "score", "resultaat"], "").trim();
-              return raw !== "" || (gt !== "" && gu !== "");
-            });
+            const heeftUitslagen = matchen.some((m) => parseScorePairClient(m) !== null);
 
             return { id, knopLabel, titel, datum, matchen, heeftUitslagen };
           });
@@ -1407,6 +1737,49 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             clubZoekterm = "";
             refreshFilteredSections();
             clubSearchEl.focus();
+          });
+        }
+
+        if (copyLinkBtn) {
+          copyLinkBtn.addEventListener("click", async () => {
+            const shareUrl = `${window.location.origin}/reeksen?reeks=${encodeURIComponent(slugify(huidigeReeks))}`;
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(shareUrl);
+              } else {
+                const tmp = document.createElement("textarea");
+                tmp.value = shareUrl;
+                document.body.appendChild(tmp);
+                tmp.select();
+                document.execCommand("copy");
+                document.body.removeChild(tmp);
+              }
+              copyLinkBtn.textContent = "Link gekopieerd!";
+              copyLinkBtn.classList.add("copied");
+              setTimeout(() => {
+                copyLinkBtn.textContent = "Kopieer link";
+                copyLinkBtn.classList.remove("copied");
+              }, 1800);
+            } catch {
+              copyLinkBtn.textContent = "Kopiëren mislukt";
+              setTimeout(() => {
+                copyLinkBtn.textContent = "Kopieer link";
+              }, 1800);
+            }
+          });
+        }
+
+        if (scrollTopBtn) {
+          window.addEventListener(
+            "scroll",
+            () => {
+              scrollTopBtn.classList.toggle("visible", window.scrollY > 360);
+            },
+            { passive: true }
+          );
+
+          scrollTopBtn.addEventListener("click", () => {
+            window.scrollTo({ top: 0, behavior: "smooth" });
           });
         }
 
