@@ -3,6 +3,7 @@ export interface SheetUrls {
   wedstrijden: string;
   kaarten: string;
   topschutters: string;
+  homepage: string;
 }
 
 export const REEKSEN = [
@@ -25,15 +26,15 @@ export type ReeksNaam = (typeof REEKSEN)[number];
 
 export const STANDAARD_REEKS: ReeksNaam = "1e Provinciale Antwerpen";
 
+const CSV_BASE_PUB_URL =
+  "https://docs.google.com/spreadsheets/d/e/2PACX-1vRQOLP-AwfMgOE5RF0zNsBJiMveYqEi1iMjK1ZNn_Gz68WNJVF-DlTDTOVAJN15gxElMoFtrDXRVFDm/pub";
+
 export const SHEET_URLS: SheetUrls = {
-  ploegen:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vRQOLP-AwfMgOE5RF0zNsBJiMveYqEi1iMjK1ZNn_Gz68WNJVF-DlTDTOVAJN15gxElMoFtrDXRVFDm/pub?gid=0&single=true&output=csv",
-  wedstrijden:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vRQOLP-AwfMgOE5RF0zNsBJiMveYqEi1iMjK1ZNn_Gz68WNJVF-DlTDTOVAJN15gxElMoFtrDXRVFDm/pub?gid=498472764&single=true&output=csv",
-  kaarten:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vRQOLP-AwfMgOE5RF0zNsBJiMveYqEi1iMjK1ZNn_Gz68WNJVF-DlTDTOVAJN15gxElMoFtrDXRVFDm/pub?gid=1352217337&single=true&output=csv",
-  topschutters:
-    "https://docs.google.com/spreadsheets/d/e/2PACX-1vRQOLP-AwfMgOE5RF0zNsBJiMveYqEi1iMjK1ZNn_Gz68WNJVF-DlTDTOVAJN15gxElMoFtrDXRVFDm/pub?gid=1403965200&single=true&output=csv",
+  ploegen: `${CSV_BASE_PUB_URL}?gid=0&single=true&output=csv`,
+  wedstrijden: `${CSV_BASE_PUB_URL}?gid=498472764&single=true&output=csv`,
+  kaarten: `${CSV_BASE_PUB_URL}?gid=1352217337&single=true&output=csv`,
+  topschutters: `${CSV_BASE_PUB_URL}?gid=1403965200&single=true&output=csv`,
+  homepage: `${CSV_BASE_PUB_URL}?gid=1211506140&single=true&output=csv`,
 };
 
 function parseCsvRows(csvText: string): string[][] {
@@ -128,6 +129,20 @@ export function pickField(
   return fallback;
 }
 
+export function parseKeyValueRows(
+  records: Record<string, string>[]
+): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const record of records) {
+    const sleutel = pickField(record, ["sleutel", "key", "naam", "veld"], "").trim();
+    const waarde = pickField(record, ["waarde", "value", "tekst", "content"], "").trim();
+    if (sleutel) {
+      map[sleutel] = waarde;
+    }
+  }
+  return map;
+}
+
 function toNumber(val: string, fallback = 0): number {
   const cleaned = String(val ?? "").replace(",", ".").trim();
   const parsed = Number(cleaned);
@@ -197,12 +212,17 @@ export function filterByReeks(
 }
 
 export async function loadMatchPulseData() {
-  const [ploegen, wedstrijden, kaarten, topschutters] = await Promise.all([
-    fetchSheetTable(SHEET_URLS.ploegen),
-    fetchSheetTable(SHEET_URLS.wedstrijden),
-    fetchSheetTable(SHEET_URLS.kaarten),
-    fetchSheetTable(SHEET_URLS.topschutters),
-  ]);
+  const [ploegen, wedstrijden, kaarten, topschutters, homepageResult] =
+    await Promise.all([
+      fetchSheetTable(SHEET_URLS.ploegen),
+      fetchSheetTable(SHEET_URLS.wedstrijden),
+      fetchSheetTable(SHEET_URLS.kaarten),
+      fetchSheetTable(SHEET_URLS.topschutters),
+      fetchSheetTable(SHEET_URLS.homepage).catch(() => ({
+        headers: [] as string[],
+        records: [] as Record<string, string>[],
+      })),
+    ]);
 
   return {
     reeksen: REEKSEN,
@@ -211,5 +231,7 @@ export async function loadMatchPulseData() {
     wedstrijden: wedstrijden.records,
     kaarten: kaarten.records,
     topschutters: topschutters.records,
+    homepage: homepageResult.records,
+    homepageTeksten: parseKeyValueRows(homepageResult.records),
   };
 }
