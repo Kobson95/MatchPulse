@@ -1,30 +1,59 @@
 ---
 // src/pages/index.astro
-
-// Pas deze lijst aan naar de exacte namen van jouw 13 Antwerpse provinciale reeksen
-const reeksen = [
-  "1e Provinciale",
-  "2e Provinciale A",
-  "2e Provinciale B",
-  "3e Provinciale A",
-  "3e Provinciale B",
-  "3e Provinciale C",
-  "4e Provinciale A",
-  "4e Provinciale B",
-  "4e Provinciale C",
-  "4e Provinciale D",
-  "4e Provinciale E",
-  "4e Provinciale F",
-  "4e Provinciale G",
-];
+import { REEKSEN, loadMatchPulseData } from "../lib/sheets";
 
 function slugify(naam: string): string {
-  return naam
+  return String(naam || "")
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+let sheetTeksten: Record<string, string> = {};
+
+try {
+  const data = await loadMatchPulseData();
+  if (data && data.homepageTeksten) {
+    sheetTeksten = data.homepageTeksten;
+  }
+} catch {
+  // Gebruik veilig de standaardteksten hieronder als de sheet nog niet is gekoppeld
+}
+
+function hp(sleutel: string, fallback: string): string {
+  const waarde = sheetTeksten[sleutel];
+  return waarde && waarde.trim() !== "" ? waarde.trim() : fallback;
+}
+
+const teksten = {
+  badge: hp("badge", "Provinciaal voetbal • Antwerpen"),
+  titel: hp("titel", "Alle standen en speeldagen op één plek."),
+  intro: hp(
+    "intro",
+    "Welkom op MatchPulse. Hier volg je overzichtelijk de competities, rangschikkingen en speeldagen van de Antwerpse provinciale reeksen — snel en duidelijk op zowel smartphone als desktop."
+  ),
+  kaart1Titel: hp("kaart_1_titel", "Overzicht per reeks"),
+  kaart1Tekst: hp(
+    "kaart_1_tekst",
+    "Wissel eenvoudig tussen de verschillende provinciale reeksen om meteen de actuele klassementen en wedstrijdreeksen te bekijken zonder rommelige menu’s."
+  ),
+  kaart2Titel: hp("kaart_2_titel", "Speeldagen binnen handbereik"),
+  kaart2Tekst: hp(
+    "kaart_2_tekst",
+    "Wedstrijden zijn gegroepeerd per speeldag met duidelijke datumnotatie, zodat je met één tik naar de juiste speeldag springt."
+  ),
+  kaart3Titel: hp("kaart_3_titel", "Gemaakt voor onderweg"),
+  kaart3Tekst: hp(
+    "kaart_3_tekst",
+    "De lay-out is afgestemd op mobiel gebruik langs de lijn én op een breder scherm thuis, met vaste tabelopmaak over elke reeks."
+  ),
+  bannerTitel: hp("banner_titel", "Sortering & actualiteit"),
+  bannerTekst: hp(
+    "banner_tekst",
+    "Klassementen worden gesorteerd op Punten, gevolgd door Gewonnen (W), Doelsaldo (DS) en Doelpunten Voor (DV). Uitslagen, datums en mededelingen worden centraal beheerd en na elke update opnieuw gepubliceerd."
+  ),
+};
 ---
 
 <!doctype html>
@@ -48,7 +77,7 @@ function slugify(naam: string): string {
         --max-width: 1080px;
       }
 
-      * {
+      *, *::before, *::after {
         box-sizing: border-box;
         margin: 0;
         padding: 0;
@@ -83,7 +112,6 @@ function slugify(naam: string): string {
         padding: 0 1.25rem;
       }
 
-      /* Navigatie */
       header.topbar {
         border-bottom: 1px solid var(--border);
         backdrop-filter: blur(10px);
@@ -146,7 +174,6 @@ function slugify(naam: string): string {
         background: rgba(255, 255, 255, 0.08);
       }
 
-      /* Reeksen dropdown in header */
       .nav-dropdown {
         position: relative;
       }
@@ -238,7 +265,6 @@ function slugify(naam: string): string {
         color: #86efac;
       }
 
-      /* Hero */
       .hero {
         padding: 3.5rem 0 2.5rem;
       }
@@ -279,7 +305,6 @@ function slugify(naam: string): string {
         margin-bottom: 1.75rem;
       }
 
-      /* Reeksen blok met dropdown */
       .reeksen-picker {
         background: rgba(11, 16, 27, 0.55);
         border: 1px solid var(--border);
@@ -367,7 +392,6 @@ function slugify(naam: string): string {
         background: rgba(255, 255, 255, 0.08);
       }
 
-      /* Kerncijfers */
       .stats {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
@@ -395,7 +419,6 @@ function slugify(naam: string): string {
         color: var(--text-muted);
       }
 
-      /* Info secties */
       section.info-section {
         padding: 1.25rem 0 2.5rem;
       }
@@ -458,7 +481,6 @@ function slugify(naam: string): string {
         font-size: 0.92rem;
       }
 
-      /* Footer */
       footer {
         margin-top: auto;
         border-top: 1px solid var(--border);
@@ -532,7 +554,7 @@ function slugify(naam: string): string {
                 <span aria-hidden="true">→</span>
               </a>
               <div class="dropdown-divider"></div>
-              {reeksen.map((reeks) => (
+              {REEKSEN.map((reeks) => (
                 <a
                   href={`/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`}
                   class="dropdown-item"
@@ -552,13 +574,9 @@ function slugify(naam: string): string {
       <section class="hero">
         <div class="container">
           <div class="hero-card">
-            <div class="badge">Provinciaal voetbal • Antwerpen</div>
-            <h1>Alle standen en speeldagen op één plek.</h1>
-            <p class="hero-lead">
-              Welkom op <strong>MatchPulse</strong>. Hier volg je overzichtelijk de competities,
-              rangschikkingen en speeldagen van de Antwerpse provinciale reeksen — snel en
-              duidelijk op zowel smartphone als desktop.
-            </p>
+            <div class="badge">{teksten.badge}</div>
+            <h1>{teksten.titel}</h1>
+            <p class="hero-lead">{teksten.intro}</p>
 
             <div class="reeksen-picker">
               <div class="reeksen-picker-title">Reeksen</div>
@@ -568,7 +586,7 @@ function slugify(naam: string): string {
                 </label>
                 <select id="reeks-select" name="reeks" class="reeksen-select">
                   <option value="">Alle reeksen overzicht</option>
-                  {reeksen.map((reeks) => (
+                  {REEKSEN.map((reeks) => (
                     <option value={slugify(reeks)}>{reeks}</option>
                   ))}
                 </select>
@@ -609,27 +627,18 @@ function slugify(naam: string): string {
 
           <div class="grid-3">
             <article class="card">
-              <h3>Overzicht per reeks</h3>
-              <p>
-                Wissel eenvoudig tussen de verschillende provinciale reeksen om meteen de actuele
-                klassementen en wedstrijdreeksen te bekijken zonder rommelige menu’s.
-              </p>
+              <h3>{teksten.kaart1Titel}</h3>
+              <p>{teksten.kaart1Tekst}</p>
             </article>
 
             <article class="card">
-              <h3>Speeldagen binnen handbereik</h3>
-              <p>
-                Wedstrijden zijn gegroepeerd per speeldag met duidelijke datumnotatie, zodat je
-                met één tik naar de juiste speeldag springt.
-              </p>
+              <h3>{teksten.kaart2Titel}</h3>
+              <p>{teksten.kaart2Tekst}</p>
             </article>
 
             <article class="card">
-              <h3>Gemaakt voor onderweg</h3>
-              <p>
-                De lay-out is afgestemd op mobiel gebruik langs de lijn én op een breder scherm
-                thuis, met vaste tabelopmaak over elke reeks.
-              </p>
+              <h3>{teksten.kaart3Titel}</h3>
+              <p>{teksten.kaart3Tekst}</p>
             </article>
           </div>
         </div>
@@ -638,13 +647,8 @@ function slugify(naam: string): string {
       <section id="spelregels-data" class="info-section">
         <div class="container">
           <div class="info-banner">
-            <strong>Sortering &amp; actualiteit</strong>
-            <p>
-              Klassementen worden gesorteerd op <strong>Punten</strong>, gevolgd door
-              <strong>Gewonnen (W)</strong>, <strong>Doelsaldo (DS)</strong> en
-              <strong>Doelpunten Voor (DV)</strong>. Uitslagen, datums en mededelingen worden
-              centraal beheerd en na elke update opnieuw gepubliceerd.
-            </p>
+            <strong>{teksten.bannerTitel}</strong>
+            <p>{teksten.bannerTekst}</p>
           </div>
         </div>
       </section>
