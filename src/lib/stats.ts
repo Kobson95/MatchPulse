@@ -44,6 +44,7 @@ export interface PeriodeKlassement {
   rangeLabel: string;
   minSpeeldag: number;
   maxSpeeldag: number;
+  periodeAfgerond: boolean;
   klassement: KlassementRij[];
   winnaar: string | null;
   doorgeschovenTicketNaar: string | null;
@@ -124,8 +125,9 @@ export function vindWeekendDerbys(
         isDerby: info.isDerby,
       };
     })
-    .filter((item): item is { wedstrijd: VerrijkteWedstrijd; km: number; isDerby: true } =>
-      item.isDerby && item.km !== null
+    .filter(
+      (item): item is { wedstrijd: VerrijkteWedstrijd; km: number; isDerby: true } =>
+        item.isDerby && item.km !== null
     )
     .sort((a, b) => a.km - b.km)
     .slice(0, limiet);
@@ -231,7 +233,6 @@ export function berekenKlassementVoorPeriode(
     if (!w.gespeeld || w.goalsThuis === null || w.goalsUit === null) continue;
     if (w.speeldag < minSpeeldag || w.speeldag > maxSpeeldag) continue;
 
-    // Zorg dat beide ploegen in de tabel verschijnen ook al speelden ze nog niet in dit venster
     const thuis = getOfMaak(w.thuis);
     const uit = getOfMaak(w.uit);
 
@@ -277,16 +278,24 @@ export function berekenKlassementVoorPeriode(
 
 export function berekenPeriodetitels(
   reeksWedstrijden: VerrijkteWedstrijd[],
-  totaalSpeeldagen?: number
+  aantalPloegen?: number
 ): PeriodeKlassement[] {
   const hoogsteSpeeldagInData = reeksWedstrijden.reduce(
     (max, w) => (w.speeldag > max ? w.speeldag : max),
     0
   );
-  const maxDag = Math.max(totaalSpeeldagen ?? 0, hoogsteSpeeldagInData, 30);
 
-  const grens1 = Math.ceil(maxDag / 3);
-  const grens2 = Math.ceil((maxDag * 2) / 3);
+  const standaardSpeeldagen =
+    aantalPloegen === 15
+      ? 30
+      : aantalPloegen && aantalPloegen > 1
+      ? (aantalPloegen - 1) * 2
+      : 30;
+
+  const maxDag = Math.max(standaardSpeeldagen, hoogsteSpeeldagInData);
+
+  const grens1 = maxDag === 30 ? 10 : Math.ceil(maxDag / 3);
+  const grens2 = maxDag === 30 ? 20 : Math.ceil((maxDag * 2) / 3);
 
   const vensters: Array<{
     periode: 1 | 2 | 3;
@@ -299,6 +308,13 @@ export function berekenPeriodetitels(
     { periode: 3, titel: "Periode 3", min: grens2 + 1, max: maxDag },
   ];
 
+  const verwachtePloegen =
+    aantalPloegen && aantalPloegen > 0
+      ? aantalPloegen
+      : new Set(
+          reeksWedstrijden.flatMap((w) => [w.thuis, w.uit]).filter(Boolean)
+        ).size;
+
   const reedsToegekend = new Set<string>();
 
   return vensters.map((v) => {
@@ -307,13 +323,37 @@ export function berekenPeriodetitels(
       v.min,
       v.max
     );
-    const heeftGespeeldeMatchen = klassement.some((r) => r.gespeeld > 0);
-    const winnaar = heeftGespeeldeMatchen && klassement[0] ? klassement[0].ploeg : null;
+
+    const matchenInVenster = reeksWedstrijden.filter(
+      (w) => w.speeldag >= v.min && w.speeldag <= v.max
+    );
+    const gespeeldeInVenster = matchenInVenster.filter((w) => w.gespeeld);
+    const speeldagenInVenster = v.max - v.min + 1;
+
+    // Een periode is pas gewonnen als het volledige periodevenster effectief gespeeld is
+    const alleGeplandeInVensterGespeeld =
+      matchenInVenster.length > 0 &&
+      gespeeldeInVenster.length === matchenInVenster.length;
+
+    const elkePloegVolledigePeriode =
+      verwachtePloegen > 0 &&
+      klassement.length >= verwachtePloegen &&
+      klassement.every((r) => r.gespeeld >= speeldagenInVenster);
+
+    const periodeAfgerond =
+      gespeeldeInVenster.length > 0 &&
+      (elkePloegVolledigePeriode ||
+        (alleGeplandeInVensterGespeeld &&
+          v.max <= hoogsteSpeeldagInData &&
+          gespeeldeInVenster.length >=
+            speeldagenInVenster * Math.floor(verwachtePloegen / 2)));
+
+    const winnaar =
+      periodeAfgerond && klassement[0] ? klassement[0].ploeg : null;
 
     let doorgeschovenTicketNaar: string | null = null;
     if (winnaar) {
       if (reedsToegekend.has(winnaar)) {
-        // Als de periodewinnaar al een periode won, schuift het eindrondeticket door naar de eerstvolgende ploeg zonder periodetitel
         const vervanger = klassement.find((r) => !reedsToegekend.has(r.ploeg));
         doorgeschovenTicketNaar = vervanger ? vervanger.ploeg : null;
       } else {
@@ -327,6 +367,7 @@ export function berekenPeriodetitels(
       rangeLabel: `Speeldag ${v.min}–${v.max}`,
       minSpeeldag: v.min,
       maxSpeeldag: v.max,
+      periodeAfgerond,
       klassement,
       winnaar,
       doorgeschovenTicketNaar,
