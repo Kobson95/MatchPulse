@@ -491,6 +491,17 @@ const {
       (function () {
         const STORAGE_KEY = "matchpulse_last_reeks";
 
+        function cleanReeksLabel(rawLabel, fallbackSlug) {
+          let cleaned = String(rawLabel || "")
+            .replace(/laatst\s*bekeken\s*:?/gi, "")
+            .replace(/[›→]/g, "")
+            .trim();
+          if (!cleaned && fallbackSlug) {
+            cleaned = String(fallbackSlug).replace(/-/g, " ").trim();
+          }
+          return cleaned;
+        }
+
         const brandLink = document.getElementById("brand-home-link");
         if (brandLink) {
           brandLink.addEventListener("click", (event) => {
@@ -509,11 +520,8 @@ const {
               const href = link.getAttribute("href") || "";
               const url = new URL(href, window.location.origin);
               const slug = url.searchParams.get("reeks");
-              const label =
-                link.getAttribute("data-reeks-name") ||
-                link.textContent?.replace(/[›→]/g, "").trim() ||
-                slug;
-              if (slug) {
+              const label = cleanReeksLabel(link.getAttribute("data-reeks-name"), slug);
+              if (slug && label) {
                 localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug, label }));
               }
             } catch {}
