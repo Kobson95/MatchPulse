@@ -1,0 +1,332 @@
+---
+import type { PeriodeKlassement } from "../lib/stats";
+
+interface Props {
+  periodes: PeriodeKlassement[];
+  reeksNaam: string;
+}
+
+const { periodes, reeksNaam } = Astro.props;
+---
+
+<div class="klassement-switcher" data-klassement-root>
+  <div class="klassement-tabs-bar" role="tablist" aria-label="Klassementweergave">
+    <button
+      type="button"
+      class="periode-tab is-active"
+      role="tab"
+      aria-selected="true"
+      data-periode-target="algemeen"
+    >
+      Algemeen
+    </button>
+
+    {periodes.map((p) => (
+      <button
+        type="button"
+        class="periode-tab"
+        role="tab"
+        aria-selected="false"
+        data-periode-target={`periode-${p.periode}`}
+      >
+        <span>{p.titel}</span>
+        {p.winnaar && (
+          <span class="tab-winnaar-dot" title={`Winnaar: ${p.winnaar}`}>
+            🏆 {p.winnaar}
+          </span>
+        )}
+      </button>
+    ))}
+  </div>
+
+  <!-- 1. STANDAARD: ALGEMEEN KLASSEMENT (zichtbaar bij openen) -->
+  <div class="periode-panel is-active" data-periode-panel="algemeen">
+    <slot />
+  </div>
+
+  <!-- 2. PERIODE 1, 2 & 3 (zichtbaar na klikken op een knop) -->
+  {periodes.map((p) => {
+    const heeftMatchen = p.klassement.some((r) => r.gespeeld > 0);
+
+    return (
+      <div
+        class="periode-panel"
+        data-periode-panel={`periode-${p.periode}`}
+        hidden
+      >
+        <article class="periode-card">
+          <header class="periode-card-head">
+            <div>
+              <h3>{p.titel} — {reeksNaam}</h3>
+              <span class="periode-range">{p.rangeLabel}</span>
+            </div>
+
+            {p.winnaar ? (
+              <span class="periode-badge-winnaar">
+                🏆 Periodetitel: {p.winnaar}
+              </span>
+            ) : (
+              <span class="periode-badge-pending">Nog bezig</span>
+            )}
+          </header>
+
+          {p.doorgeschovenTicketNaar && (
+            <div class="periode-doorschuif">
+              🎟️ Eindrondeticket schuift door naar <strong>{p.doorgeschovenTicketNaar}</strong>
+            </div>
+          )}
+
+          {heeftMatchen ? (
+            <div class="periode-table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Ploeg</th>
+                    <th class="col-num">G</th>
+                    <th class="col-num">W</th>
+                    <th class="col-num">G</th>
+                    <th class="col-num">V</th>
+                    <th class="col-num">DS</th>
+                    <th class="col-num">Ptn</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.klassement.map((rij, idx) => {
+                    const isWinnaar = p.winnaar === rij.ploeg;
+                    const isDoorschuiver = p.doorgeschovenTicketNaar === rij.ploeg;
+
+                    return (
+                      <tr class={isWinnaar ? "row-periode-winnaar" : ""}>
+                        <td>{idx + 1}</td>
+                        <td class="col-team">
+                          <span>{rij.ploeg}</span>
+                          {isWinnaar && <span class="mini-tag mini-winnaar">Periode</span>}
+                          {!isWinnaar && isDoorschuiver && (
+                            <span class="mini-tag mini-ticket">Ticket</span>
+                          )}
+                        </td>
+                        <td class="col-num">{rij.gespeeld}</td>
+                        <td class="col-num">{rij.winst}</td>
+                        <td class="col-num">{rij.gelijk}</td>
+                        <td class="col-num">{rij.verlies}</td>
+                        <td class="col-num">
+                          {rij.ds > 0 ? `+${rij.ds}` : rij.ds}
+                        </td>
+                        <td class="col-num col-pts">{rij.punten}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p class="periode-empty">
+              Nog geen gespeelde wedstrijden in deze periode.
+            </p>
+          )}
+        </article>
+      </div>
+    );
+  })}
+</div>
+
+<script>
+  document.querySelectorAll("[data-klassement-root]").forEach((root) => {
+    const tabs = Array.from(root.querySelectorAll("[data-periode-target]"));
+    const panels = Array.from(root.querySelectorAll("[data-periode-panel]"));
+
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const target = tab.getAttribute("data-periode-target");
+
+        tabs.forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("is-active", active);
+          t.setAttribute("aria-selected", active ? "true" : "false");
+        });
+
+        panels.forEach((panel) => {
+          const match = panel.getAttribute("data-periode-panel") === target;
+          panel.classList.toggle("is-active", match);
+          if (match) {
+            panel.removeAttribute("hidden");
+          } else {
+            panel.setAttribute("hidden", "");
+          }
+        });
+      });
+    });
+  });
+</script>
+
+<style is:global>
+  .klassement-tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+  }
+
+  .periode-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.42rem 0.85rem;
+    border-radius: 999px;
+    border: 1px solid var(--border, #243044);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text, #e2e8f0);
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .periode-tab:hover {
+    border-color: var(--accent, #22c55e);
+  }
+
+  .periode-tab.is-active {
+    background: var(--accent, #22c55e);
+    border-color: var(--accent, #22c55e);
+    color: #052e16;
+  }
+
+  .tab-winnaar-dot {
+    font-size: 0.74rem;
+    opacity: 0.9;
+  }
+
+  .periode-card {
+    background: var(--card, #111827);
+    border: 1px solid var(--border, #243044);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .periode-card-head {
+    background: var(--card-header, #162035);
+    border-bottom: 1px solid var(--border, #243044);
+    padding: 0.8rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+  }
+
+  .periode-card-head h3 {
+    font-size: 1rem;
+    margin-bottom: 0.1rem;
+  }
+
+  .periode-range {
+    font-size: 0.76rem;
+    color: var(--text-muted, #94a3b8);
+    font-weight: 600;
+  }
+
+  .periode-badge-winnaar {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(34, 197, 94, 0.45);
+    color: #4ade80;
+    font-size: 0.78rem;
+    font-weight: 800;
+  }
+
+  .periode-badge-pending {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--text-muted, #94a3b8);
+    font-size: 0.76rem;
+    font-weight: 700;
+  }
+
+  .periode-doorschuif {
+    background: rgba(245, 158, 11, 0.12);
+    border-bottom: 1px solid rgba(245, 158, 11, 0.28);
+    color: #fbbf24;
+    font-size: 0.8rem;
+    padding: 0.5rem 1rem;
+  }
+
+  .periode-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .periode-card table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .periode-card thead th {
+    padding: 0.55rem 0.6rem;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    color: var(--text-muted, #94a3b8);
+    border-bottom: 1px solid var(--border, #243044);
+    text-align: left;
+  }
+
+  .periode-card tbody td {
+    padding: 0.52rem 0.6rem;
+    border-bottom: 1px solid rgba(36, 48, 68, 0.6);
+  }
+
+  .periode-card tbody tr.row-periode-winnaar {
+    background: rgba(34, 197, 94, 0.09);
+  }
+
+  .col-team {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    font-weight: 600;
+  }
+
+  .mini-tag {
+    font-size: 0.68rem;
+    font-weight: 800;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    text-transform: uppercase;
+  }
+
+  .mini-winnaar {
+    background: rgba(34, 197, 94, 0.22);
+    color: #4ade80;
+  }
+
+  .mini-ticket {
+    background: rgba(245, 158, 11, 0.2);
+    color: #fbbf24;
+  }
+
+  .col-num {
+    text-align: center;
+  }
+
+  .col-pts {
+    font-weight: 800;
+    color: #4ade80;
+  }
+
+  .periode-empty {
+    padding: 1rem;
+    color: var(--text-muted, #94a3b8);
+    font-size: 0.88rem;
+  }
+</style>
