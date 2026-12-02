@@ -1,0 +1,197 @@
+---
+export interface PloegRij {
+  rang?: number;
+  ploeg: string;
+  g: number | string;
+  w: number | string;
+  gl: number | string;
+  v: number | string;
+  dv: number | string;
+  dt: number | string;
+  ds: number | string;
+  punten: number | string;
+}
+
+interface Props {
+  reeks: string;
+  standen: PloegRij[];
+}
+
+const { reeks, standen } = Astro.props;
+---
+
+<section class="card">
+  <div class="card-header">
+    <h2>Standen — {reeks}</h2>
+  </div>
+
+  {standen.length > 0 ? (
+    <div class="table-wrap">
+      <table class="standen-table">
+        <thead>
+          <tr>
+            <th class="col-center">Rang</th>
+            <th>Ploeg</th>
+            <th class="col-center">G</th>
+            <th class="col-center">W</th>
+            <th class="col-center">GL</th>
+            <th class="col-center">V</th>
+            <th class="col-center">DV</th>
+            <th class="col-center">DT</th>
+            <th class="col-center">DS</th>
+            <th class="col-right">Punten</th>
+          </tr>
+        </thead>
+        <tbody>
+          {standen.map((rij, index) => {
+            const rang = rij.rang ?? index + 1;
+            return (
+              <tr>
+                <td class="col-center">
+                  <span class:list={["rang-pill", { "rang-top": rang === 1 }]}>
+                    {rang}
+                  </span>
+                </td>
+                <td class="col-team">{rij.ploeg}</td>
+                <td class="col-center">{rij.g}</td>
+                <td class="col-center">{rij.w}</td>
+                <td class="col-center">{rij.gl}</td>
+                <td class="col-center">{rij.v}</td>
+                <td class="col-center">{rij.dv}</td>
+                <td class="col-center">{rij.dt}</td>
+                <td class="col-center">{rij.ds}</td>
+                <td class="col-right">
+                  <span class="pts-badge">{rij.punten}</span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  ) : (
+    <p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>
+  )}
+</section>
+
+<style>
+  .card {
+    background: var(--card, #111827);
+    border: 1px solid var(--border, #243044);
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 1.35rem;
+  }
+
+  .card-header {
+    background: var(--card-header, #172033);
+    border-bottom: 1px solid var(--border, #243044);
+    padding: 0.85rem 1.1rem;
+  }
+
+  .card-header h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--text, #f8fafc);
+  }
+
+  .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+  }
+
+  .standen-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .standen-table thead th {
+    background: rgba(15, 23, 42, 0.65);
+    color: var(--muted, #94a3b8);
+    font-weight: 700;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.7rem 0.85rem;
+    border-bottom: 1px solid var(--border, #243044);
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  .standen-table thead th.col-center {
+    text-align: center;
+  }
+
+  .standen-table thead th.col-right {
+    text-align: right;
+  }
+
+  .standen-table tbody td {
+    padding: 0.68rem 0.85rem;
+    border-bottom: 1px solid rgba(36, 48, 68, 0.75);
+    white-space: nowrap;
+    color: var(--text, #f8fafc);
+  }
+
+  .standen-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .standen-table tbody tr:hover {
+    background: var(--row-hover, rgba(34, 197, 94, 0.06));
+  }
+
+  .col-center {
+    text-align: center;
+  }
+
+  .col-right {
+    text-align: right;
+  }
+
+  .col-team {
+    font-weight: 600;
+    min-width: 180px;
+  }
+
+  .rang-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.65rem;
+    height: 1.65rem;
+    padding: 0 0.35rem;
+    border-radius: 6px;
+    background: rgba(148, 163, 184, 0.12);
+    color: var(--text, #f8fafc);
+    font-weight: 700;
+    font-size: 0.82rem;
+  }
+
+  .rang-top {
+    background: var(--accent-soft, rgba(34, 197, 94, 0.14));
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.35);
+  }
+
+  .pts-badge {
+    display: inline-block;
+    min-width: 2rem;
+    text-align: center;
+    padding: 0.2rem 0.5rem;
+    border-radius: 6px;
+    background: var(--accent-soft, rgba(34, 197, 94, 0.14));
+    color: #4ade80;
+    font-weight: 800;
+  }
+
+  .empty {
+    color: var(--muted, #94a3b8);
+    font-size: 0.9rem;
+    margin: 0;
+    padding: 1.1rem;
+  }
+</style>
