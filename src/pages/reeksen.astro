@@ -479,7 +479,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
     .reeksen-section table {
       width: 100%;
-      border-collapse: collapse;
+      border-collapse: separate;
+      border-spacing: 0;
       table-layout: auto;
       font-size: 0.88rem;
       font-variant-numeric: tabular-nums;
@@ -512,7 +513,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
     .reeksen-section tbody td {
       padding: 0.66rem 0.85rem;
-      border-bottom: 1px solid rgba(36, 48, 68, 0.75);
+      border-bottom: 1px solid rgba(36, 48, 68, 0.78);
       white-space: nowrap;
       vertical-align: middle;
       background: transparent;
@@ -522,7 +523,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       border-bottom: none;
     }
 
-    .reeksen-section tbody tr:hover,
     .reeksen-section tbody tr:hover td {
       background: var(--row-hover);
     }
