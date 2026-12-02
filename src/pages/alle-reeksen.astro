@@ -1,0 +1,273 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { REEKSEN, loadMatchPulseData, filterByReeks } from "../lib/sheets";
+
+function slugify(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+let actueleReeksen: string[] = [...REEKSEN];
+let ploegenData: Record<string, string>[] = [];
+let wedstrijdenData: Record<string, string>[] = [];
+
+try {
+  const data = await loadMatchPulseData();
+  if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
+    actueleReeksen = data.reeksen;
+  }
+  if (data && Array.isArray(data.ploegen)) {
+    ploegenData = data.ploegen;
+  }
+  if (data && Array.isArray(data.wedstrijden)) {
+    wedstrijdenData = data.wedstrijden;
+  }
+} catch {
+  // Gebruik fallback uit REEKSEN
+}
+
+interface ReeksKaart {
+  naam: string;
+  slug: string;
+  aantalPloegen: number;
+  aantalWedstrijden: number;
+}
+
+const reeksKaarten: ReeksKaart[] = actueleReeksen.map((naam) => ({
+  naam,
+  slug: slugify(naam),
+  aantalPloegen: filterByReeks(ploegenData, naam, "ploegen").length,
+  aantalWedstrijden: filterByReeks(wedstrijdenData, naam, "wedstrijden").length,
+}));
+
+interface ReeksGroep {
+  titel: string;
+  items: ReeksKaart[];
+}
+
+function groepeerReeksen(items: ReeksKaart[]): ReeksGroep[] {
+  const groepen: ReeksGroep[] = [
+    { titel: "1e Provinciale", items: [] },
+    { titel: "2e Provinciale", items: [] },
+    { titel: "3e Provinciale", items: [] },
+    { titel: "4e Provinciale", items: [] },
+    { titel: "Overige reeksen", items: [] },
+  ];
+
+  for (const item of items) {
+    const lower = item.naam.toLowerCase();
+    if (lower.startsWith("1e ")) {
+      groepen[0].items.push(item);
+    } else if (lower.startsWith("2e ")) {
+      groepen[1].items.push(item);
+    } else if (lower.startsWith("3e ")) {
+      groepen[2].items.push(item);
+    } else if (lower.startsWith("4e ")) {
+      groepen[3].items.push(item);
+    } else {
+      groepen[4].items.push(item);
+    }
+  }
+
+  return groepen.filter((g) => g.items.length > 0);
+}
+
+const gegroepeerdeReeksen = groepeerReeksen(reeksKaarten);
+---
+
+<BaseLayout
+  title="MatchPulse — Alle reeksen"
+  reeksen={actueleReeksen}
+  activePage="reeksen"
+  showReeksSelect={false}
+>
+  <style is:global slot="head">
+    .alle-reeksen-main {
+      padding-top: 1.45rem;
+      padding-bottom: 2.5rem;
+    }
+
+    .alle-reeksen-header {
+      background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.35rem 1.45rem;
+      margin-bottom: 1.4rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .alle-reeksen-header h1 {
+      font-size: clamp(1.45rem, 3.8vw, 2rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.35rem;
+    }
+
+    .alle-reeksen-header p {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .back-home-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.52rem 0.92rem;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-size: 0.85rem;
+      font-weight: 700;
+      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .back-home-btn:hover {
+      border-color: var(--accent);
+      color: #86efac;
+      background: var(--accent-soft);
+    }
+
+    .reeks-groep {
+      margin-bottom: 1.45rem;
+    }
+
+    .reeks-groep-titel {
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      margin-bottom: 0.65rem;
+      padding-left: 0.15rem;
+    }
+
+    .reeks-lijst-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+      gap: 0.7rem;
+    }
+
+    .reeks-link-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.9rem 1rem;
+      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .reeks-link-card:hover {
+      border-color: rgba(34, 197, 94, 0.55);
+      background: rgba(22, 32, 53, 0.98);
+      transform: translateY(-1px);
+    }
+
+    .reeks-link-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      min-width: 0;
+    }
+
+    .reeks-volledige-naam {
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.3;
+    }
+
+    .reeks-sub-meta {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .reeks-arrow {
+      flex-shrink: 0;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent-soft);
+      color: #4ade80;
+      font-weight: 800;
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 640px) {
+      .alle-reeksen-main {
+        padding-top: 0.9rem;
+        padding-bottom: 2rem;
+      }
+
+      .alle-reeksen-header {
+        padding: 1rem;
+        border-radius: 14px;
+        margin-bottom: 1.05rem;
+      }
+
+      .alle-reeksen-header p {
+        font-size: 0.85rem;
+      }
+
+      .reeks-lijst-grid {
+        grid-template-columns: 1fr;
+        gap: 0.55rem;
+      }
+
+      .reeks-link-card {
+        padding: 0.8rem 0.9rem;
+      }
+    }
+  </style>
+
+  <div class="container alle-reeksen-main">
+    <section class="alle-reeksen-header" aria-labelledby="alle-reeksen-titel">
+      <div>
+        <h1 id="alle-reeksen-titel">Alle reeksen</h1>
+        <p>Kies een reeks met volledige naam om direct de standen, speeldagen, kaarten en topschutters te openen.</p>
+      </div>
+      <a href="/" class="back-home-btn">← Terug naar home</a>
+    </section>
+
+    {gegroepeerdeReeksen.map((groep) => (
+      <section class="reeks-groep" aria-label={groep.titel}>
+        <h2 class="reeks-groep-titel">{groep.titel}</h2>
+        <div class="reeks-lijst-grid">
+          {groep.items.map((item) => (
+            <a
+              href={`/reeksen?reeks=${encodeURIComponent(item.slug)}`}
+              class="reeks-link-card"
+              data-reeks-slug={item.slug}
+              data-reeks-name={item.naam}
+            >
+              <div class="reeks-link-info">
+                <span class="reeks-volledige-naam">{item.naam}</span>
+                {(item.aantalPloegen > 0 || item.aantalWedstrijden > 0) && (
+                  <span class="reeks-sub-meta">
+                    {item.aantalPloegen > 0 ? `${item.aantalPloegen} ploegen` : ""}
+                    {item.aantalPloegen > 0 && item.aantalWedstrijden > 0 ? " • " : ""}
+                    {item.aantalWedstrijden > 0 ? `${item.aantalWedstrijden} wedstrijden` : ""}
+                  </span>
+                )}
+              </div>
+              <span class="reeks-arrow" aria-hidden="true">→</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+</BaseLayout>
