@@ -78,15 +78,19 @@ export async function getStaticPaths() {
     // Veilige fallback bij build
   }
 
-  const clubMap = new Map<string, { naam: string; reeks: string; slug: string }>();
+  const clubMap = new Map<
+    string,
+    { naam: string; reeks: string; slug: string; adres: string }
+  >();
 
   for (const row of ploegenRows) {
     const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
     if (!naam) continue;
     const reeks = pickField(row, ["reeks", "divisie", "competitie"], standaardReeks).trim();
+    const adres = pickField(row, ["adres", "address", "terrein", "locatie"], "").trim();
     const slug = toSlug(naam);
     if (slug && !clubMap.has(slug)) {
-      clubMap.set(slug, { naam, reeks, slug });
+      clubMap.set(slug, { naam, reeks, slug, adres });
     }
   }
 
@@ -99,7 +103,7 @@ export async function getStaticPaths() {
       if (!naam) continue;
       const slug = toSlug(naam);
       if (slug && !clubMap.has(slug)) {
-        clubMap.set(slug, { naam, reeks, slug });
+        clubMap.set(slug, { naam, reeks, slug, adres: "" });
       }
     }
   }
@@ -109,6 +113,7 @@ export async function getStaticPaths() {
     props: {
       clubNaam: club.naam,
       clubReeks: club.reeks || standaardReeks,
+      clubAdres: club.adres,
       reeksen,
       ploegenRows,
       wedstrijdenRows,
@@ -120,6 +125,7 @@ export async function getStaticPaths() {
 const {
   clubNaam = "Club",
   clubReeks = "",
+  clubAdres: clubAdresProp = "",
   reeksen = [],
   ploegenRows = [],
   wedstrijdenRows = [],
@@ -212,11 +218,19 @@ const clubTopschutters = topschuttersRows
   .filter((t) => t.speler !== "")
   .sort((a, b) => b.doelpunten - a.doelpunten);
 
-// Automatische Google Maps / adresopzoeking op basis van clubnaam + regio
-const adresZoekterm = `${clubNaam} voetbalterrein Antwerpen`;
+// Officieel terreinadres uit Google Sheet (met veilige fallback op clubnaam)
+const officieelAdres = (
+  clubAdresProp ||
+  (standRow ? pickField(standRow, ["adres", "address", "terrein", "locatie"], "") : "")
+).trim();
+
+const mapsZoekterm = officieelAdres || `${clubNaam} voetbalterrein Antwerpen`;
 const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-  adresZoekterm
+  mapsZoekterm
 )}`;
+const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
+  mapsZoekterm
+)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
 ---
 
 <BaseLayout
@@ -479,17 +493,51 @@ const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComp
     .maps-box {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: 0.75rem;
     }
 
-    .maps-query-pill {
-      display: inline-block;
-      background: rgba(11, 16, 27, 0.55);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.45rem 0.65rem;
-      font-size: 0.84rem;
+    .maps-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .club-address-block {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .club-address-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
       color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .club-real-address {
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .map-frame-wrap {
+      width: 100%;
+      height: 300px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: rgba(11, 16, 27, 0.65);
+    }
+
+    .map-frame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
     }
 
     .maps-link {
@@ -603,6 +651,10 @@ const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComp
 
       .form-box {
         align-items: flex-start;
+      }
+
+      .map-frame-wrap {
+        height: 240px;
       }
 
       .club-card thead th,
@@ -778,25 +830,41 @@ const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComp
       </section>
     </div>
 
-    <section class="club-card" aria-label="Automatisch adres en Google Maps">
+    <section class="club-card" aria-label="Locatie en Google Maps">
       <div class="club-card-head">
         <h2>Locatie &amp; Google Maps</h2>
       </div>
       <div class="club-card-body">
         <div class="maps-box">
-          <p class="empty-msg">
-            Automatische route- en adresopzoeking voor <strong>{clubNaam}</strong>
-            {clubReeks ? ` (${clubReeks})` : ""}:
-          </p>
-          <span class="maps-query-pill">Zoekopdracht: {adresZoekterm}</span>
-          <a
-            href={mapsUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            class="maps-link"
-          >
-            Open adres &amp; route in Google Maps →
-          </a>
+          <div class="maps-top-row">
+            <div class="club-address-block">
+              <span class="club-address-label">Terreinadres</span>
+              {officieelAdres ? (
+                <span class="club-real-address">{officieelAdres}</span>
+              ) : (
+                <span class="empty-msg">Geen vast adres ingevuld — zoekopdracht: {mapsZoekterm}</span>
+              )}
+            </div>
+
+            <a
+              href={mapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="maps-link"
+            >
+              Open adres &amp; route in Google Maps →
+            </a>
+          </div>
+
+          <div class="map-frame-wrap">
+            <iframe
+              title={`Kaart van ${clubNaam}`}
+              src={mapsEmbedUrl}
+              class="map-frame"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+            ></iframe>
+          </div>
         </div>
       </div>
     </section>
