@@ -1,7 +1,7 @@
 ---
 // src/pages/index.astro
 
-// Pas deze lijst aan naar de exacte namen van jouw 13 Antwerpse provinciale reeksen
+// Controleer en pas deze namen aan zodat ze exact overeenkomen met jouw 13 reeksen
 const reeksen = [
   "1e Provinciale",
   "2e Provinciale A",
@@ -191,7 +191,7 @@ function slugify(naam: string): string {
         margin-bottom: 1.75rem;
       }
 
-      /* Reeksen dropdown blok */
+      /* Reeksen blok met dropdown */
       .reeksen-picker {
         background: rgba(11, 16, 27, 0.55);
         border: 1px solid var(--border);
@@ -201,7 +201,7 @@ function slugify(naam: string): string {
       }
 
       .reeksen-picker-title {
-        font-size: 1rem;
+        font-size: 1.05rem;
         font-weight: 800;
         letter-spacing: -0.01em;
         margin-bottom: 0.65rem;
@@ -455,7 +455,7 @@ function slugify(naam: string): string {
 
             <div class="hero-actions">
               <a href="/" class="btn btn-secondary">Home</a>
-              <a href="/reeksen" class="btn btn-secondary">Alle reeksen bekijken</a>
+              <a href="/reeksen" class="btn btn-secondary">Reeksen</a>
               <a href="#over-matchpulse" class="btn btn-secondary">Basisinfo</a>
             </div>
 
