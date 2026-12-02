@@ -11,34 +11,32 @@ function slugifyClub(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-interface ClubPageProps {
-  clubNaam: string;
-  clubReeks: string;
-  reeksen: string[];
-  ploegenRows: Record<string, string>[];
-  wedstrijdenRows: Record<string, string>[];
-  kaartenRows: Record<string, string>[];
-  topschuttersRows: Record<string, string>[];
-}
-
 export async function getStaticPaths() {
-  const data = await loadMatchPulseData();
-  const reeksen = data.reeksen ?? [];
-  const ploegenRows = Array.isArray(data.ploegen) ? data.ploegen : [];
-  const wedstrijdenRows = Array.isArray(data.wedstrijden) ? data.wedstrijden : [];
-  const kaartenRows = Array.isArray(data.kaarten) ? data.kaarten : [];
-  const topschuttersRows = Array.isArray(data.topschutters) ? data.topschutters : [];
+  let reeksen: string[] = [];
+  let ploegenRows: Record<string, string>[] = [];
+  let wedstrijdenRows: Record<string, string>[] = [];
+  let kaartenRows: Record<string, string>[] = [];
+  let topschuttersRows: Record<string, string>[] = [];
+  let standaardReeks = "";
+
+  try {
+    const data = await loadMatchPulseData();
+    reeksen = Array.isArray(data?.reeksen) ? data.reeksen : [];
+    ploegenRows = Array.isArray(data?.ploegen) ? data.ploegen : [];
+    wedstrijdenRows = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
+    kaartenRows = Array.isArray(data?.kaarten) ? data.kaarten : [];
+    topschuttersRows = Array.isArray(data?.topschutters) ? data.topschutters : [];
+    standaardReeks = data?.standaardReeks || reeksen[0] || "";
+  } catch {
+    // Fallback bij build
+  }
 
   const clubMap = new Map<string, { naam: string; reeks: string; slug: string }>();
 
   for (const row of ploegenRows) {
     const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
     if (!naam) continue;
-    const reeks = pickField(
-      row,
-      ["reeks", "divisie", "competitie"],
-      data.standaardReeks || reeksen[0] || ""
-    ).trim();
+    const reeks = pickField(row, ["reeks", "divisie", "competitie"], standaardReeks).trim();
     const s = slugifyClub(naam);
     if (s && !clubMap.has(s)) {
       clubMap.set(s, { naam, reeks, slug: s });
@@ -48,11 +46,7 @@ export async function getStaticPaths() {
   for (const row of wedstrijdenRows) {
     const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
     const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
-    const reeks = pickField(
-      row,
-      ["reeks", "divisie", "competitie"],
-      data.standaardReeks || reeksen[0] || ""
-    ).trim();
+    const reeks = pickField(row, ["reeks", "divisie", "competitie"], standaardReeks).trim();
 
     for (const naam of [thuis, uit]) {
       if (!naam) continue;
@@ -67,25 +61,25 @@ export async function getStaticPaths() {
     params: { slug: club.slug },
     props: {
       clubNaam: club.naam,
-      clubReeks: club.reeks || data.standaardReeks || reeksen[0] || "",
+      clubReeks: club.reeks || standaardReeks,
       reeksen,
       ploegenRows,
       wedstrijdenRows,
       kaartenRows,
       topschuttersRows,
-    } satisfies ClubPageProps,
+    },
   }));
 }
 
 const {
-  clubNaam,
-  clubReeks,
-  reeksen,
-  ploegenRows,
-  wedstrijdenRows,
-  kaartenRows,
-  topschuttersRows,
-} = Astro.props as ClubPageProps;
+  clubNaam = "Club",
+  clubReeks = "",
+  reeksen = [],
+  ploegenRows = [],
+  wedstrijdenRows = [],
+  kaartenRows = [],
+  topschuttersRows = [],
+} = Astro.props;
 
 const targetSlug = slugifyClub(Astro.params.slug ?? clubNaam);
 const mapsQuery = encodeURIComponent(
