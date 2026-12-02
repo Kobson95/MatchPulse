@@ -381,8 +381,16 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       font-weight: 700;
     }
 
-    .stand-body-pad {
-      padding: 0.85rem 1rem 1rem;
+    /* Tabs-balk strak in de kaartheader-lijn zonder extra padding rond de algemene tabel */
+    #standen .klassement-tabs-bar {
+      padding: 0.65rem 1rem;
+      margin-bottom: 0;
+      background: rgba(15, 23, 42, 0.55);
+      border-bottom: 1px solid var(--border);
+    }
+
+    #standen .periode-panel[data-periode-panel^="periode-"] {
+      padding: 0.9rem 1rem 1rem;
     }
 
     .speeldag-meta {
@@ -442,6 +450,53 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       -webkit-overflow-scrolling: touch;
     }
 
+    #standen [data-container="standen"] table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #standen [data-container="standen"] thead th {
+      background: rgba(15, 23, 42, 0.65);
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.68rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      text-align: left;
+    }
+
+    #standen [data-container="standen"] thead th.col-center {
+      text-align: center;
+    }
+
+    #standen [data-container="standen"] thead th.col-right {
+      text-align: right;
+    }
+
+    #standen [data-container="standen"] tbody td {
+      padding: 0.66rem 0.85rem;
+      border-bottom: 1px solid rgba(36, 48, 68, 0.75);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    #standen [data-container="standen"] tbody tr.stand-row-top {
+      background: rgba(34, 197, 94, 0.05);
+    }
+
+    #standen [data-container="standen"] tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    #standen [data-container="standen"] tbody tr:hover {
+      background: var(--row-hover);
+    }
+
     .reeksen-section table {
       width: 100%;
       border-collapse: collapse;
@@ -475,14 +530,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       border-bottom: 1px solid rgba(36, 48, 68, 0.75);
       white-space: nowrap;
       vertical-align: middle;
-    }
-
-    .reeksen-section tbody tr.stand-row-top {
-      background: rgba(34, 197, 94, 0.05);
-    }
-
-    .reeksen-section tbody tr.stand-row-top td:first-child {
-      box-shadow: inset 3px 0 0 rgba(34, 197, 94, 0.75);
     }
 
     .reeksen-section tbody tr:last-child td {
@@ -675,7 +722,17 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       .reeksen-section {
         margin-bottom: 0.95rem;
       }
-      .stand-body-pad {
+      #standen .klassement-tabs-bar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding: 0.55rem 0.75rem;
+      }
+      #standen .klassement-tabs-bar::-webkit-scrollbar {
+        display: none;
+      }
+      #standen .periode-panel[data-periode-panel^="periode-"] {
         padding: 0.65rem 0.75rem 0.8rem;
       }
       .speeldag-bar {
@@ -695,9 +752,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         padding: 0 0.45rem;
         font-size: 0.76rem;
       }
+      #standen [data-container="standen"] table,
       .reeksen-section table {
         font-size: 0.8rem;
       }
+      #standen [data-container="standen"] thead th,
+      #standen [data-container="standen"] tbody td,
       .reeksen-section thead th,
       .reeksen-section tbody td {
         padding: 0.54rem 0.5rem;
@@ -747,94 +807,92 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       <div class="section-head">
         <h2>Standen — <span data-reeks-titel>{initialReeks}</span></h2>
       </div>
-      <div class="stand-body-pad">
-        <KlassementMetPeriodes periodes={initialPeriodes} reeksNaam={initialReeks}>
-          <div data-container="standen">
-            {initialPloegen.length > 0 ? (
-              <div class="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th class="col-center">Rang</th>
-                      <th>Ploeg</th>
-                      <th class="col-center">G</th>
-                      <th class="col-center">W</th>
-                      <th class="col-center">GL</th>
-                      <th class="col-center">V</th>
-                      <th class="col-center">DV</th>
-                      <th class="col-center">DT</th>
-                      <th class="col-center">DS</th>
-                      <th class="col-center">Vorm</th>
-                      <th class="col-right">Punten</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {initialPloegen.map((r, i) => {
-                      const rang = i + 1;
-                      const teamName = pickField(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
-                      const teamSlug = slugifyClubServer(teamName);
-                      const form = getTeamFormServer(teamName, initialWedstrijden, 5);
-                      const isTop = rang === 1;
+      <KlassementMetPeriodes periodes={initialPeriodes} reeksNaam={initialReeks}>
+        <div data-container="standen">
+          {initialPloegen.length > 0 ? (
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="col-center">Rang</th>
+                    <th>Ploeg</th>
+                    <th class="col-center">G</th>
+                    <th class="col-center">W</th>
+                    <th class="col-center">GL</th>
+                    <th class="col-center">V</th>
+                    <th class="col-center">DV</th>
+                    <th class="col-center">DT</th>
+                    <th class="col-center">DS</th>
+                    <th class="col-center">Vorm</th>
+                    <th class="col-right">Punten</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {initialPloegen.map((r, i) => {
+                    const rang = i + 1;
+                    const teamName = pickField(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
+                    const teamSlug = slugifyClubServer(teamName);
+                    const form = getTeamFormServer(teamName, initialWedstrijden, 5);
+                    const isTop = rang === 1;
 
-                      return (
-                        <tr class={isTop ? "stand-row-top" : undefined}>
-                          <td class="col-center">
-                            <span class={rang === 1 ? "rang-pill rang-top" : "rang-pill"}>
-                              {rang}
+                    return (
+                      <tr class={isTop ? "stand-row-top" : undefined}>
+                        <td class="col-center">
+                          <span class={rang === 1 ? "rang-pill rang-top" : "rang-pill"}>
+                            {rang}
+                          </span>
+                        </td>
+                        <td class="col-team">
+                          {teamName && teamSlug ? (
+                            <a href={`/clubs/${encodeURIComponent(teamSlug)}`} class="club-link">
+                              {teamName}
+                            </a>
+                          ) : (
+                            teamName
+                          )}
+                        </td>
+                        <td class="col-center">{pickField(r, ["g", "gs", "gespeeld"], "0")}</td>
+                        <td class="col-center">{pickField(r, ["w", "gewonnen"], "0")}</td>
+                        <td class="col-center">{pickField(r, ["gl", "gelijk"], "0")}</td>
+                        <td class="col-center">{pickField(r, ["v", "verloren"], "0")}</td>
+                        <td class="col-center">{pickField(r, ["dv", "goals voor", "doelpunten voor"], "0")}</td>
+                        <td class="col-center">{pickField(r, ["dt", "goals tegen", "doelpunten tegen"], "0")}</td>
+                        <td class="col-center">{pickField(r, ["ds", "doelsaldo", "saldo"], "0")}</td>
+                        <td class="col-center">
+                          {form.length > 0 ? (
+                            <span class="form-pills" aria-label={`Laatste ${form.length} wedstrijden: ${form.join(", ")}`}>
+                              {form.map((res) => (
+                                <span
+                                  class={
+                                    res === "W"
+                                      ? "form-badge form-w"
+                                      : res === "G"
+                                      ? "form-badge form-g"
+                                      : "form-badge form-v"
+                                  }
+                                >
+                                  {res}
+                                </span>
+                              ))}
                             </span>
-                          </td>
-                          <td class="col-team">
-                            {teamName && teamSlug ? (
-                              <a href={`/clubs/${encodeURIComponent(teamSlug)}`} class="club-link">
-                                {teamName}
-                              </a>
-                            ) : (
-                              teamName
-                            )}
-                          </td>
-                          <td class="col-center">{pickField(r, ["g", "gs", "gespeeld"], "0")}</td>
-                          <td class="col-center">{pickField(r, ["w", "gewonnen"], "0")}</td>
-                          <td class="col-center">{pickField(r, ["gl", "gelijk"], "0")}</td>
-                          <td class="col-center">{pickField(r, ["v", "verloren"], "0")}</td>
-                          <td class="col-center">{pickField(r, ["dv", "goals voor", "doelpunten voor"], "0")}</td>
-                          <td class="col-center">{pickField(r, ["dt", "goals tegen", "doelpunten tegen"], "0")}</td>
-                          <td class="col-center">{pickField(r, ["ds", "doelsaldo", "saldo"], "0")}</td>
-                          <td class="col-center">
-                            {form.length > 0 ? (
-                              <span class="form-pills" aria-label={`Laatste ${form.length} wedstrijden: ${form.join(", ")}`}>
-                                {form.map((res) => (
-                                  <span
-                                    class={
-                                      res === "W"
-                                        ? "form-badge form-w"
-                                        : res === "G"
-                                        ? "form-badge form-g"
-                                        : "form-badge form-v"
-                                    }
-                                  >
-                                    {res}
-                                  </span>
-                                ))}
-                              </span>
-                            ) : (
-                              <span class="form-empty">—</span>
-                            )}
-                          </td>
-                          <td class="col-right">
-                            <span class="pts-badge">{pickField(r, ["punten", "ptn", "pts"], "0")}</span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>
-            )}
-          </div>
-        </KlassementMetPeriodes>
-      </div>
+                          ) : (
+                            <span class="form-empty">—</span>
+                          )}
+                        </td>
+                        <td class="col-right">
+                          <span class="pts-badge">{pickField(r, ["punten", "ptn", "pts"], "0")}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>
+          )}
+        </div>
+      </KlassementMetPeriodes>
     </section>
 
     <section id="wedstrijden" class="reeksen-section">
@@ -1564,7 +1622,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             const bodyHtml = heeftMatchen
               ? `<div class="periode-table-wrap"><table>
                   <thead><tr>
-                    <th>#</th>
+                    <th class="col-num">#</th>
                     <th>Ploeg</th>
                     <th class="col-num">G</th>
                     <th class="col-num">W</th>
@@ -1575,6 +1633,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                   </tr></thead>
                   <tbody>${p.klassement
                     .map((rij, idx) => {
+                      const rang = idx + 1;
+                      const rangPillCls =
+                        rang === 1 ? "periode-rang-pill is-top" : "periode-rang-pill";
                       const isWinnaar = p.winnaar === rij.ploeg;
                       const isDoorschuiver = p.doorgeschovenTicketNaar === rij.ploeg;
                       const tags = [
@@ -1586,7 +1647,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                       const dsText = rij.ds > 0 ? `+${rij.ds}` : String(rij.ds);
 
                       return `<tr class="${isWinnaar ? "row-periode-winnaar" : ""}">
-                        <td>${idx + 1}</td>
+                        <td class="col-num"><span class="${rangPillCls}">${rang}</span></td>
                         <td class="col-team"><span>${escapeHtml(rij.ploeg)}</span>${tags}</td>
                         <td class="col-num">${rij.gespeeld}</td>
                         <td class="col-num">${rij.winst}</td>
