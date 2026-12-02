@@ -234,7 +234,6 @@ function groepeerPerSpeeldag(rows: Record<string, string>[]) {
 }
 
 const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
-const totalInitialTeams = initialPloegen.length;
 ---
 
 <BaseLayout
@@ -516,10 +515,6 @@ const totalInitialTeams = initialPloegen.length;
 
     .reeksen-section tbody tr.stand-row-top td:first-child {
       box-shadow: inset 3px 0 0 rgba(34, 197, 94, 0.75);
-    }
-
-    .reeksen-section tbody tr.stand-row-relegation-cut td {
-      border-top: 2px dashed rgba(248, 113, 113, 0.42);
     }
 
     .reeksen-section tbody tr:last-child td {
@@ -830,17 +825,9 @@ const totalInitialTeams = initialPloegen.length;
                   const teamName = pickField(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
                   const form = getTeamFormServer(teamName, initialWedstrijden, 5);
                   const isTop = rang === 1;
-                  const isRelegationCut =
-                    totalInitialTeams >= 6 && rang === totalInitialTeams - 1;
-                  const rowClass = [
-                    isTop ? "stand-row-top" : "",
-                    isRelegationCut ? "stand-row-relegation-cut" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ");
 
                   return (
-                    <tr class={rowClass || undefined}>
+                    <tr class={isTop ? "stand-row-top" : undefined}>
                       <td class="col-center">
                         <span class={rang === 1 ? "rang-pill rang-top" : "rang-pill"}>
                           {rang}
@@ -1361,7 +1348,6 @@ const totalInitialTeams = initialPloegen.length;
         if (!container) return 0;
         const allRows = filterRecords(allData.ploegen, reeks, "ploegen");
         const reeksWedstrijden = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
-        const totalTeams = allRows.length;
 
         if (!allRows.length) {
           container.innerHTML = `<p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>`;
@@ -1385,13 +1371,7 @@ const totalInitialTeams = initialPloegen.length;
           .map(({ row: r, rang }) => {
             const rangClass = rang === 1 ? "rang-pill rang-top" : "rang-pill";
             const isTop = rang === 1;
-            const isRelegationCut = totalTeams >= 6 && rang === totalTeams - 1;
-            const trClass = [
-              isTop ? "stand-row-top" : "",
-              isRelegationCut ? "stand-row-relegation-cut" : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
+            const trClass = isTop ? "stand-row-top" : "";
 
             const rawTeam = pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
             const ploeg = escapeHtml(rawTeam);
