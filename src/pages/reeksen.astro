@@ -47,6 +47,14 @@ const initialWedstrijden = filterByReeks(data.wedstrijden, initialReeks, "wedstr
 const initialKaarten = filterByReeks(data.kaarten, initialReeks, "kaarten");
 const initialTopschutters = filterByReeks(data.topschutters, initialReeks, "topschutters");
 
+const initialKaartenPloegen = [
+  ...new Set(
+    initialKaarten
+      .map((r) => pickField(r, ["ploeg", "team", "club"], "").trim())
+      .filter((p) => p !== "" && p !== "-")
+  ),
+].sort((a, b) => a.localeCompare(b, "nl"));
+
 const initialVerrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(initialWedstrijden);
 const initialPeriodes: PeriodeKlassement[] = berekenPeriodetitels(
   initialVerrijkteWedstrijden,
@@ -439,6 +447,65 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       border-bottom: 1px solid var(--border);
     }
 
+    .kaarten-filter-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+      padding: 0.68rem 1rem;
+      background: rgba(15, 23, 42, 0.55);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kaarten-filter-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex: 1 1 240px;
+      max-width: 380px;
+    }
+
+    .kaarten-filter-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .kaarten-ploeg-select {
+      flex: 1;
+      min-width: 0;
+      height: 2.15rem;
+      padding: 0 0.65rem;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background-color: #172033;
+      color: var(--text);
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .kaarten-ploeg-select:hover,
+    .kaarten-ploeg-select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.16);
+    }
+
+    .kaarten-count-pill {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+      background: rgba(23, 32, 51, 0.8);
+      border: 1px solid var(--border);
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
     .sd-btn {
       min-width: 2.2rem;
       height: 2.1rem;
@@ -726,7 +793,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       #standen .klassement-tabs-bar::-webkit-scrollbar {
         display: none;
       }
-      /* Compactere & subtielere periode-tabs + winnaar op iPhone zonder desktop te wijzigen */
       #standen .periode-tab {
         display: inline-flex;
         align-items: center;
@@ -764,6 +830,17 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       .speeldag-bar::-webkit-scrollbar {
         display: none;
+      }
+      .kaarten-filter-bar {
+        padding: 0.58rem 0.75rem;
+      }
+      .kaarten-filter-control {
+        max-width: none;
+        width: 100%;
+      }
+      .kaarten-ploeg-select {
+        height: 2rem;
+        font-size: 0.8rem;
       }
       .sd-btn {
         height: 1.9rem;
@@ -1022,46 +1099,29 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       <div class="section-head">
         <h2>Kaarten — <span data-reeks-titel>{initialReeks}</span></h2>
       </div>
+      {initialKaarten.length > 0 && (
+        <div class="kaarten-filter-bar">
+          <div class="kaarten-filter-control">
+            <label for="kaarten-ploeg-select" class="kaarten-filter-label">Ploeg:</label>
+            <select
+              id="kaarten-ploeg-select"
+              class="kaarten-ploeg-select"
+              aria-label="Filter kaarten per ploeg"
+            >
+              <option value="">Alle ploegen</option>
+              {initialKaartenPloegen.map((ploeg) => (
+                <option value={ploeg}>{ploeg}</option>
+              ))}
+            </select>
+          </div>
+          <span class="kaarten-count-pill" data-kaarten-count>
+            Kies een ploeg
+          </span>
+        </div>
+      )}
       <div data-container="kaarten">
         {initialKaarten.length > 0 ? (
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Speler</th>
-                  <th>Ploeg</th>
-                  <th class="col-center">Geel</th>
-                  <th class="col-center">Rood</th>
-                </tr>
-              </thead>
-              <tbody>
-                {initialKaarten.map((r) => {
-                  const ploegNaam = pickField(r, ["ploeg", "team", "club"], "-");
-                  const ploegSlug = slugifyClubServer(ploegNaam);
-                  return (
-                    <tr>
-                      <td class="col-team">{pickField(r, ["speler", "naam", "player"], Object.values(r)[0] ?? "")}</td>
-                      <td>
-                        {ploegSlug ? (
-                          <a href={`/clubs/${encodeURIComponent(ploegSlug)}`} class="club-link">
-                            {ploegNaam}
-                          </a>
-                        ) : (
-                          ploegNaam
-                        )}
-                      </td>
-                      <td class="col-center">
-                        <span class="card-yellow">{pickField(r, ["geel", "gele kaarten", "yellow"], "0")}</span>
-                      </td>
-                      <td class="col-center">
-                        <span class="card-red">{pickField(r, ["rood", "rode kaarten", "red"], "0")}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <p class="empty">Kies een ploeg in het dropdownmenu om de kaarten te bekijken.</p>
         ) : (
           <p class="empty">Nog geen kaarten geregistreerd voor deze reeks.</p>
         )}
@@ -1143,6 +1203,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       const titelEls = Array.from(document.querySelectorAll("[data-reeks-titel]"));
       const dropdownItems = Array.from(document.querySelectorAll("[data-reeks-slug]"));
       const copyLinkBtn = document.getElementById("copy-reeks-link");
+      const kaartenPloegSelect = document.getElementById("kaarten-ploeg-select");
+      const kaartenCountEl = document.querySelector("[data-kaarten-count]");
 
       const reeksenList = Array.isArray(allData.reeksen) ? allData.reeksen : [];
       let huidigeReeks = allData.initialReeks || allData.standaardReeks || reeksenList[0] || "";
@@ -1910,13 +1972,66 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         });
       }
 
-      function renderKaarten(reeks) {
+      function populateKaartenPloegFilter(reeks) {
+        if (!kaartenPloegSelect) return;
+        const rows = filterRecords(allData.kaarten, reeks, "kaarten");
+        const ploegen = [
+          ...new Set(
+            rows
+              .map((r) => pickFieldClient(r, ["ploeg", "team", "club"], "").trim())
+              .filter((p) => p !== "" && p !== "-")
+          ),
+        ].sort((a, b) => a.localeCompare(b, "nl"));
+
+        const optionsHtml = [
+          `<option value="">Alle ploegen</option>`,
+          ...ploegen.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`),
+        ].join("");
+
+        kaartenPloegSelect.innerHTML = optionsHtml;
+        kaartenPloegSelect.value = "";
+      }
+
+      function renderKaarten(reeks, gekozenPloeg = "") {
         const container = document.querySelector('[data-container="kaarten"]');
         if (!container) return;
-        const rows = filterRecords(allData.kaarten, reeks, "kaarten");
+        const allReeksRows = filterRecords(allData.kaarten, reeks, "kaarten");
+        const filterBar = document.querySelector("#kaarten .kaarten-filter-bar");
+
+        if (filterBar) {
+          filterBar.style.display = allReeksRows.length > 0 ? "" : "none";
+        }
+
+        if (!allReeksRows.length) {
+          if (kaartenCountEl) kaartenCountEl.textContent = "";
+          container.innerHTML = `<p class="empty">Nog geen kaarten geregistreerd voor deze reeks.</p>`;
+          return;
+        }
+
+        const targetPloeg = String(gekozenPloeg || "").trim().toLowerCase();
+
+        // Standaard bij "Alle ploegen" nog geen kaarten onder elkaar tonen
+        if (!targetPloeg) {
+          if (kaartenCountEl) {
+            kaartenCountEl.textContent = "Kies een ploeg";
+          }
+          container.innerHTML = `<p class="empty">Kies een ploeg in het dropdownmenu om de kaarten te bekijken.</p>`;
+          return;
+        }
+
+        const rows = allReeksRows.filter(
+          (r) =>
+            pickFieldClient(r, ["ploeg", "team", "club"], "")
+              .trim()
+              .toLowerCase() === targetPloeg
+        );
+
+        if (kaartenCountEl) {
+          kaartenCountEl.textContent = `${rows.length} ${rows.length === 1 ? "speler" : "spelers"}`;
+        }
 
         if (!rows.length) {
-          container.innerHTML = `<p class="empty">Nog geen kaarten geregistreerd voor deze reeks.</p>`;
+          container.innerHTML = `<p class="empty">Geen kaarten gevonden voor ${escapeHtml(gekozenPloeg)} in deze reeks.</p>`;
           return;
         }
 
@@ -2018,7 +2133,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         renderStanden(reeks);
         renderPeriodesClient(reeks);
         renderWedstrijden(reeks);
-        renderKaarten(reeks);
+        populateKaartenPloegFilter(reeks);
+        renderKaarten(reeks, "");
         renderTopschutters(reeks);
       }
 
@@ -2026,6 +2142,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         if (!reeks) return;
         const targetUrl = `/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`;
         window.location.assign(targetUrl);
+      }
+
+      if (kaartenPloegSelect) {
+        kaartenPloegSelect.addEventListener("change", () => {
+          renderKaarten(huidigeReeks, kaartenPloegSelect.value);
+        });
       }
 
       if (copyLinkBtn) {
