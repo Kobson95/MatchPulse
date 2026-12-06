@@ -102,51 +102,133 @@ const NL_MAANDEN: Record<string, number> = {
   december: 11,
 };
 
-function parseDatumMs(datumStr: string): number {
+const NL_MAANDEN_KORT = [
+  "jan",
+  "feb",
+  "mrt",
+  "apr",
+  "mei",
+  "jun",
+  "jul",
+  "aug",
+  "sep",
+  "okt",
+  "nov",
+  "dec",
+];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function extractStartDateFromString(datumStr: string): Date | null {
   const raw = String(datumStr ?? "").trim().toLowerCase();
-  if (!raw) return 0;
+  if (!raw) return null;
 
-  if (raw.includes("/")) {
-    const delen = raw.split("/").map(Number);
-    if (delen.length === 3 && delen[0] && delen[1] && delen[2]) {
-      return new Date(delen[2], delen[1] - 1, delen[0]).getTime();
-    }
-  }
-
-  const woorden = raw.replace(/,/g, "").split(/\s+/);
+  const woorden = raw.replace(/,/g, "").replace(/[–—]/g, " - ").split(/\s+/);
   for (let i = 0; i < woorden.length; i++) {
     const maandIndex = NL_MAANDEN[woorden[i]];
     if (maandIndex !== undefined) {
-      const dag = Number(woorden[i - 1]);
-      const jaar = Number(woorden[i + 1]);
+      let dag = 0;
+      for (let j = i - 1; j >= 0; j--) {
+        const cleanTok = woorden[j].replace(/[-–]/g, "");
+        if (/^\d{1,2}$/.test(cleanTok)) {
+          dag = Number(cleanTok);
+          break;
+        }
+        if (woorden[j] !== "-" && !/^\d{1,2}$/.test(cleanTok)) break;
+      }
+      let jaar = 0;
+      for (let j = i + 1; j < woorden.length; j++) {
+        const cleanTok = woorden[j].replace(/[-–]/g, "");
+        if (/^\d{4}$/.test(cleanTok)) {
+          jaar = Number(cleanTok);
+          break;
+        }
+      }
       if (dag && jaar) {
-        return new Date(jaar, maandIndex, dag).getTime();
+        return new Date(jaar, maandIndex, dag, 12, 0, 0, 0);
       }
     }
   }
 
-  const fallback = Date.parse(raw);
-  return Number.isNaN(fallback) ? 0 : fallback;
+  const slashMatch = raw.match(/(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?/);
+  if (slashMatch) {
+    const dag = Number(slashMatch[1]);
+    const maand = Number(slashMatch[2]) - 1;
+    const jaarRaw = slashMatch[3] ? Number(slashMatch[3]) : 2026;
+    const jaar = jaarRaw < 100 ? 2000 + jaarRaw : jaarRaw;
+    if (dag && maand >= 0 && maand <= 11 && jaar) {
+      return new Date(jaar, maand, dag, 12, 0, 0, 0);
+    }
+  }
+
+  const parsed = Date.parse(raw);
+  if (!Number.isNaN(parsed)) {
+    const d = new Date(parsed);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
+  }
+
+  return null;
+}
+
+/**
+ * Geeft de start-timestamp (vrijdag 00:00:00) van het Vr–Zo weekend waarin de datum valt.
+ */
+function getWeekendFridayStartMs(datumStr: string): number {
+  const dt = extractStartDateFromString(datumStr);
+  if (!dt) return 0;
+  const day = dt.getDay(); // zo=0, ma=1, di=2, wo=3, do=4, vr=5, za=6
+  const diffToFriday = (day + 2) % 7;
+  const friday = new Date(
+    dt.getFullYear(),
+    dt.getMonth(),
+    dt.getDate() - diffToFriday,
+    0,
+    0,
+    0,
+    0
+  );
+  return friday.getTime();
+}
+
+function formatWeekendLabelServer(fridayMs: number, compact = false): string {
+  if (!fridayMs) return "-";
+  const fri = new Date(fridayMs);
+  const sun = new Date(fridayMs + 2 * DAY_MS);
+
+  const fDay = fri.getDate();
+  const sDay = sun.getDate();
+  const fMonth = NL_MAANDEN_KORT[fri.getMonth()];
+  const sMonth = NL_MAANDEN_KORT[sun.getMonth()];
+  const sYear = sun.getFullYear();
+
+  if (compact) {
+    if (fri.getMonth() === sun.getMonth()) {
+      return `${fDay}–${sDay} ${fMonth}`;
+    }
+    return `${fDay} ${fMonth}–${sDay} ${sMonth}`;
+  }
+
+  if (fri.getMonth() === sun.getMonth() && fri.getFullYear() === sYear) {
+    return `Vr ${fDay} – Zo ${sDay} ${sMonth} ${sYear}`;
+  }
+  if (fri.getFullYear() === sYear) {
+    return `Vr ${fDay} ${fMonth} – Zo ${sDay} ${sMonth} ${sYear}`;
+  }
+  return `Vr ${fDay} ${fMonth} ${fri.getFullYear()} – Zo ${sDay} ${sMonth} ${sYear}`;
+}
+
+function parseDatumMs(datumStr: string): number {
+  const dt = extractStartDateFromString(datumStr);
+  return dt ? dt.getTime() : 0;
 }
 
 function formatCompactDatumServer(datumStr: string): string {
   const raw = String(datumStr ?? "").trim();
   if (!raw) return "-";
 
-  const slashMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-]\d{2,4})?$/);
-  if (slashMatch) {
-    return `${slashMatch[1].padStart(2, "0")}/${slashMatch[2].padStart(2, "0")}`;
-  }
-
-  const woorden = raw.toLowerCase().replace(/,/g, "").split(/\s+/);
-  for (let i = 0; i < woorden.length; i++) {
-    const maandIndex = NL_MAANDEN[woorden[i]];
-    if (maandIndex !== undefined) {
-      const dag = Number(woorden[i - 1]);
-      if (dag) {
-        return `${dag} ${woorden[i].slice(0, 3)}`;
-      }
-    }
+  const fridayMs = getWeekendFridayStartMs(raw);
+  if (fridayMs) {
+    return formatWeekendLabelServer(fridayMs, true);
   }
 
   return raw.length > 10 ? raw.slice(0, 10) : raw;
@@ -222,27 +304,35 @@ function getTeamFormServer(
 }
 
 function groepeerPerSpeeldag(rows: Record<string, string>[]) {
-  const uniekeDatums = [
-    ...new Set(
-      rows
-        .map((r) => pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim())
-        .filter((d) => d !== "")
-    ),
-  ].sort((a, b) => parseDatumMs(a) - parseDatumMs(b));
+  const weekendMap = new Map<number, Record<string, string>[]>();
+
+  for (const r of rows) {
+    const datumStr = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+    const fridayMs = getWeekendFridayStartMs(datumStr);
+    const key = fridayMs || 0;
+    if (!weekendMap.has(key)) {
+      weekendMap.set(key, []);
+    }
+    weekendMap.get(key)!.push(r);
+  }
+
+  const sortedWeekends = Array.from(weekendMap.entries()).sort((a, b) => a[0] - b[0]);
 
   let speeldagTeller = 0;
 
-  const groepen = uniekeDatums.map((datum, idx) => {
-    const matchen = rows.filter(
-      (r) => pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim() === datum
-    );
-
+  const groepen = sortedWeekends.map(([fridayMs, matchen], idx) => {
     const isVolledigeSpeeldag = matchen.length >= 4;
     if (isVolledigeSpeeldag) speeldagTeller += 1;
 
+    const weekendLabel = fridayMs
+      ? formatWeekendLabelServer(fridayMs, false)
+      : "Onbekend weekend";
+
     const id = `sd-${idx + 1}`;
-    const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : formatCompactDatumServer(datum);
-    const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
+    const knopLabel = isVolledigeSpeeldag
+      ? String(speeldagTeller)
+      : formatWeekendLabelServer(fridayMs, true);
+    const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalweekend";
 
     const heeftUitslagen = matchen.some((m) => parseScorePair(m) !== null);
 
@@ -250,7 +340,8 @@ function groepeerPerSpeeldag(rows: Record<string, string>[]) {
       id,
       knopLabel,
       titel,
-      datum,
+      datum: weekendLabel,
+      fridayMs,
       matchen,
       heeftUitslagen,
     };
@@ -1031,7 +1122,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 <table>
                   <thead>
                     <tr>
-                      <th>Datum</th>
+                      <th>Weekend</th>
                       <th>Thuis</th>
                       <th class="col-center">Uitslag</th>
                       <th>Uit</th>
@@ -1040,7 +1131,10 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                   <tbody>
                     {groep.matchen.map((r) => {
                       const rawDatum = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-");
-                      const compactDatum = formatCompactDatumServer(rawDatum);
+                      const weekendVolledig = groep.datum;
+                      const weekendKort = groep.fridayMs
+                        ? formatWeekendLabelServer(groep.fridayMs, true)
+                        : formatCompactDatumServer(rawDatum);
                       const thuisNaam = pickField(r, ["thuis", "thuisploeg", "home"], "-");
                       const uitNaam = pickField(r, ["uit", "uitploeg", "away"], "-");
                       const thuisSlug = slugifyClubServer(thuisNaam);
@@ -1053,8 +1147,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
                       return (
                         <tr>
-                          <td data-datum-volledig={rawDatum} data-datum-kort={compactDatum}>
-                            {compactDatum}
+                          <td data-datum-volledig={weekendVolledig} data-datum-kort={weekendKort}>
+                            {weekendVolledig}
                           </td>
                           <td class="col-team">
                             {thuisSlug ? (
@@ -1224,6 +1318,23 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         december: 11,
       };
 
+      const NL_MAANDEN_KORT_CLIENT = [
+        "jan",
+        "feb",
+        "mrt",
+        "apr",
+        "mei",
+        "jun",
+        "jul",
+        "aug",
+        "sep",
+        "okt",
+        "nov",
+        "dec",
+      ];
+
+      const DAY_MS_CLIENT = 24 * 60 * 60 * 1000;
+
       function slugify(naam) {
         return String(naam || "")
           .toLowerCase()
@@ -1276,55 +1387,117 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         return Number.isFinite(parsed) ? parsed : fallback;
       }
 
-      function parseDatumMsClient(datumStr) {
+      function extractStartDateClient(datumStr) {
         const raw = String(datumStr ?? "").trim().toLowerCase();
-        if (!raw) return 0;
+        if (!raw) return null;
 
-        if (raw.includes("/")) {
-          const delen = raw.split("/").map(Number);
-          if (delen.length === 3 && delen[0] && delen[1] && delen[2]) {
-            return new Date(delen[2], delen[1] - 1, delen[0]).getTime();
-          }
-        }
-
-        const woorden = raw.replace(/,/g, "").split(/\s+/);
+        const woorden = raw.replace(/,/g, "").replace(/[–—]/g, " - ").split(/\s+/);
         for (let i = 0; i < woorden.length; i++) {
           const maandIndex = NL_MAANDEN_CLIENT[woorden[i]];
           if (maandIndex !== undefined) {
-            const dag = Number(woorden[i - 1]);
-            const jaar = Number(woorden[i + 1]);
+            let dag = 0;
+            for (let j = i - 1; j >= 0; j--) {
+              const cleanTok = woorden[j].replace(/[-–]/g, "");
+              if (/^\d{1,2}$/.test(cleanTok)) {
+                dag = Number(cleanTok);
+                break;
+              }
+              if (woorden[j] !== "-" && !/^\d{1,2}$/.test(cleanTok)) break;
+            }
+            let jaar = 0;
+            for (let j = i + 1; j < woorden.length; j++) {
+              const cleanTok = woorden[j].replace(/[-–]/g, "");
+              if (/^\d{4}$/.test(cleanTok)) {
+                jaar = Number(cleanTok);
+                break;
+              }
+            }
             if (dag && jaar) {
-              return new Date(jaar, maandIndex, dag).getTime();
+              return new Date(jaar, maandIndex, dag, 12, 0, 0, 0);
             }
           }
         }
 
-        const fallback = Date.parse(raw);
-        return Number.isNaN(fallback) ? 0 : fallback;
+        const slashMatch = raw.match(/(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?/);
+        if (slashMatch) {
+          const dag = Number(slashMatch[1]);
+          const maand = Number(slashMatch[2]) - 1;
+          const jaarRaw = slashMatch[3] ? Number(slashMatch[3]) : 2026;
+          const jaar = jaarRaw < 100 ? 2000 + jaarRaw : jaarRaw;
+          if (dag && maand >= 0 && maand <= 11 && jaar) {
+            return new Date(jaar, maand, dag, 12, 0, 0, 0);
+          }
+        }
+
+        const parsed = Date.parse(raw);
+        if (!Number.isNaN(parsed)) {
+          const d = new Date(parsed);
+          return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
+        }
+
+        return null;
+      }
+
+      function getWeekendFridayStartMsClient(datumStr) {
+        const dt = extractStartDateClient(datumStr);
+        if (!dt) return 0;
+        const day = dt.getDay();
+        const diffToFriday = (day + 2) % 7;
+        const friday = new Date(
+          dt.getFullYear(),
+          dt.getMonth(),
+          dt.getDate() - diffToFriday,
+          0,
+          0,
+          0,
+          0
+        );
+        return friday.getTime();
+      }
+
+      function formatWeekendLabelClient(fridayMs, compact = false) {
+        if (!fridayMs) return "-";
+        const fri = new Date(fridayMs);
+        const sun = new Date(fridayMs + 2 * DAY_MS_CLIENT);
+
+        const fDay = fri.getDate();
+        const sDay = sun.getDate();
+        const fMonth = NL_MAANDEN_KORT_CLIENT[fri.getMonth()];
+        const sMonth = NL_MAANDEN_KORT_CLIENT[sun.getMonth()];
+        const sYear = sun.getFullYear();
+
+        if (compact) {
+          if (fri.getMonth() === sun.getMonth()) {
+            return `${fDay}–${sDay} ${fMonth}`;
+          }
+          return `${fDay} ${fMonth}–${sDay} ${sMonth}`;
+        }
+
+        if (fri.getMonth() === sun.getMonth() && fri.getFullYear() === sYear) {
+          return `Vr ${fDay} – Zo ${sDay} ${sMonth} ${sYear}`;
+        }
+        if (fri.getFullYear() === sYear) {
+          return `Vr ${fDay} ${fMonth} – Zo ${sDay} ${sMonth} ${sYear}`;
+        }
+        return `Vr ${fDay} ${fMonth} ${fri.getFullYear()} – Zo ${sDay} ${sMonth} ${sYear}`;
+      }
+
+      function parseDatumMsClient(datumStr) {
+        const dt = extractStartDateClient(datumStr);
+        return dt ? dt.getTime() : 0;
       }
 
       function formatDatumForViewport(datumStr) {
         const raw = String(datumStr ?? "").trim();
         if (!raw) return "-";
         const isMobile = window.innerWidth <= 640;
+
+        const fridayMs = getWeekendFridayStartMsClient(raw);
+        if (fridayMs) {
+          return formatWeekendLabelClient(fridayMs, isMobile);
+        }
+
         if (!isMobile) return raw;
-
-        const slashMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})(?:[/-]\d{2,4})?$/);
-        if (slashMatch) {
-          return `${slashMatch[1].padStart(2, "0")}/${slashMatch[2].padStart(2, "0")}`;
-        }
-
-        const woorden = raw.toLowerCase().replace(/,/g, "").split(/\s+/);
-        for (let i = 0; i < woorden.length; i++) {
-          const maandIndex = NL_MAANDEN_CLIENT[woorden[i]];
-          if (maandIndex !== undefined) {
-            const dag = Number(woorden[i - 1]);
-            if (dag) {
-              return `${dag} ${woorden[i].slice(0, 3)}`;
-            }
-          }
-        }
-
         return raw.length > 10 ? raw.slice(0, 10) : raw;
       }
 
@@ -1479,25 +1652,24 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
 
       function berekenPeriodesClient(reeks, wedstrijdenRows, aantalPloegen) {
-        const uniekeDatums = [
-          ...new Set(
-            (wedstrijdenRows || [])
-              .map((r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim())
-              .filter((d) => d !== "")
-          ),
-        ].sort((a, b) => parseDatumMsClient(a) - parseDatumMsClient(b));
+        const weekendGroups = new Map();
+        for (const r of wedstrijdenRows || []) {
+          const datum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+          const fridayMs = getWeekendFridayStartMsClient(datum) || 0;
+          if (!weekendGroups.has(fridayMs)) weekendGroups.set(fridayMs, []);
+          weekendGroups.get(fridayMs).push(r);
+        }
 
-        const datumToSpeeldag = new Map();
+        const sortedWeekends = Array.from(weekendGroups.entries()).sort((a, b) => a[0] - b[0]);
+        const weekendToSpeeldag = new Map();
         let sdTeller = 0;
-        for (const datum of uniekeDatums) {
-          const matchenOpDatum = (wedstrijdenRows || []).filter(
-            (r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim() === datum
-          );
-          if (matchenOpDatum.length >= 4) {
+
+        for (const [fridayMs, matchenOpWeekend] of sortedWeekends) {
+          if (matchenOpWeekend.length >= 4) {
             sdTeller += 1;
-            datumToSpeeldag.set(datum, sdTeller);
+            weekendToSpeeldag.set(fridayMs, sdTeller);
           } else {
-            datumToSpeeldag.set(datum, sdTeller > 0 ? sdTeller : 1);
+            weekendToSpeeldag.set(fridayMs, sdTeller > 0 ? sdTeller : 1);
           }
         }
 
@@ -1506,11 +1678,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             const thuis = pickFieldClient(r, ["thuis", "thuisploeg", "home"], "").trim();
             const uit = pickFieldClient(r, ["uit", "uitploeg", "away"], "").trim();
             const datum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+            const fridayMs = getWeekendFridayStartMsClient(datum) || 0;
             const score = parseScorePairClient(r);
             return {
               thuis,
               uit,
-              speeldag: datumToSpeeldag.get(datum) || 0,
+              speeldag: weekendToSpeeldag.get(fridayMs) || 0,
               gespeeld: score !== null,
               goalsThuis: score ? score[0] : null,
               goalsUit: score ? score[1] : null,
@@ -1860,30 +2033,34 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           return;
         }
 
-        const uniekeDatums = [
-          ...new Set(
-            rows
-              .map((r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim())
-              .filter((d) => d !== "")
-          ),
-        ].sort((a, b) => parseDatumMsClient(a) - parseDatumMsClient(b));
+        const weekendMap = new Map();
+        for (const r of rows) {
+          const datumStr = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+          const fridayMs = getWeekendFridayStartMsClient(datumStr) || 0;
+          if (!weekendMap.has(fridayMs)) weekendMap.set(fridayMs, []);
+          weekendMap.get(fridayMs).push(r);
+        }
 
+        const sortedWeekends = Array.from(weekendMap.entries()).sort((a, b) => a[0] - b[0]);
         let speeldagTeller = 0;
 
-        const groepen = uniekeDatums.map((datum, idx) => {
-          const matchen = rows.filter(
-            (r) => pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim() === datum
-          );
+        const groepen = sortedWeekends.map(([fridayMs, matchen], idx) => {
           const isVolledigeSpeeldag = matchen.length >= 4;
           if (isVolledigeSpeeldag) speeldagTeller += 1;
 
+          const weekendLabel = fridayMs
+            ? formatWeekendLabelClient(fridayMs, false)
+            : "Onbekend weekend";
+
           const id = `sd-${idx + 1}`;
-          const knopLabel = isVolledigeSpeeldag ? String(speeldagTeller) : formatDatumForViewport(datum);
-          const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalwedstrijd";
+          const knopLabel = isVolledigeSpeeldag
+            ? String(speeldagTeller)
+            : formatWeekendLabelClient(fridayMs, true);
+          const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalweekend";
 
           const heeftUitslagen = matchen.some((m) => parseScorePairClient(m) !== null);
 
-          return { id, knopLabel, titel, datum, matchen, heeftUitslagen };
+          return { id, knopLabel, titel, datum: weekendLabel, fridayMs, matchen, heeftUitslagen };
         });
 
         const laatstGespeeld = [...groepen].reverse().find((g) => g.heeftUitslagen);
@@ -1900,6 +2077,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           })
           .join("");
 
+        const isMobile = window.innerWidth <= 640;
+
         const panelsHtml = groepen
           .map((g) => {
             const hiddenClass = g.id === actieveGroep.id ? "table-wrap sd-panel" : "table-wrap sd-panel hidden";
@@ -1907,10 +2086,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
               return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">Geen wedstrijden op deze speeldag.</p></div>`;
             }
 
+            const weekendWeergave = escapeHtml(
+              g.fridayMs ? formatWeekendLabelClient(g.fridayMs, isMobile) : g.datum
+            );
+
             const rowsHtml = g.matchen
               .map((r) => {
-                const rawDatum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-");
-                const datumWeergave = escapeHtml(formatDatumForViewport(rawDatum));
                 const thuis = renderClubLinkHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
                 const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
                 const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
@@ -1920,7 +2101,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 const uit = renderClubLinkHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
 
                 return `<tr>
-                  <td data-datum-volledig="${escapeHtml(rawDatum)}">${datumWeergave}</td>
+                  <td data-datum-volledig="${escapeHtml(g.datum)}">${weekendWeergave}</td>
                   <td class="col-team">${thuis}</td>
                   <td class="col-center">${
                     isGespeeld
@@ -1934,7 +2115,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
             return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><table>
               <thead><tr>
-                <th>Datum</th>
+                <th>Weekend</th>
                 <th>Thuis</th>
                 <th class="col-center">Uitslag</th>
                 <th>Uit</th>
@@ -2010,7 +2191,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
         const targetPloeg = String(gekozenPloeg || "").trim().toLowerCase();
 
-        // Standaard bij "Alle ploegen" nog geen kaarten onder elkaar tonen
         if (!targetPloeg) {
           if (kaartenCountEl) {
             kaartenCountEl.textContent = "Kies een ploeg";
