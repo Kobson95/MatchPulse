@@ -170,13 +170,10 @@ function extractStartDateFromString(datumStr: string): Date | null {
   return null;
 }
 
-/**
- * Geeft de start-timestamp (vrijdag 00:00:00) van het Vr–Zo weekend waarin de datum valt.
- */
 function getWeekendFridayStartMs(datumStr: string): number {
   const dt = extractStartDateFromString(datumStr);
   if (!dt) return 0;
-  const day = dt.getDay(); // zo=0, ma=1, di=2, wo=3, do=4, vr=5, za=6
+  const day = dt.getDay();
   const diffToFriday = (day + 2) % 7;
   const friday = new Date(
     dt.getFullYear(),
@@ -224,8 +221,7 @@ function parseDatumMs(datumStr: string): number {
 
 function formatCompactDatumServer(datumStr: string): string {
   const raw = String(datumStr ?? "").trim();
-  if (!raw) return "-";
-  return raw.length > 12 ? raw.slice(0, 12) : raw;
+  return raw || "-";
 }
 
 function sortMatchenOpDatumServer(rows: Record<string, string>[]): Record<string, string>[] {
@@ -952,11 +948,15 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         font-size: 0.76rem;
       }
       .reeksen-section table {
-        font-size: 0.8rem;
+        font-size: 0.78rem;
       }
       .reeksen-section thead th,
       .reeksen-section tbody td {
-        padding: 0.54rem 0.5rem;
+        padding: 0.52rem 0.42rem;
+      }
+      .reeksen-section tbody td[data-datum-volledig] {
+        white-space: nowrap;
+        font-size: 0.74rem;
       }
       .reeksen-section tbody td.col-team {
         white-space: normal;
@@ -964,9 +964,9 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       }
       .score-pill,
       .score-upcoming {
-        min-width: 2.9rem;
-        padding: 0.18rem 0.42rem;
-        font-size: 0.78rem;
+        min-width: 2.8rem;
+        padding: 0.18rem 0.4rem;
+        font-size: 0.76rem;
       }
       .form-badge {
         width: 1.18rem;
@@ -1515,10 +1515,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
       function formatDatumForViewport(datumStr) {
         const raw = String(datumStr ?? "").trim();
-        if (!raw) return "-";
-        const isMobile = window.innerWidth <= 640;
-        if (!isMobile) return raw;
-        return raw.length > 12 ? raw.slice(0, 12) : raw;
+        return raw || "-";
       }
 
       function syncDatumCellsForViewport() {
@@ -2098,8 +2095,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
           })
           .join("");
 
-        const isMobile = window.innerWidth <= 640;
-
         const panelsHtml = groepen
           .map((g) => {
             const hiddenClass = g.id === actieveGroep.id ? "table-wrap sd-panel" : "table-wrap sd-panel hidden";
@@ -2110,9 +2105,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             const rowsHtml = g.matchen
               .map((r) => {
                 const rawDatum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-").trim() || "-";
-                const datumWeergave = escapeHtml(
-                  isMobile && rawDatum.length > 12 ? rawDatum.slice(0, 12) : rawDatum
-                );
+                const datumWeergave = escapeHtml(rawDatum);
                 const thuis = renderClubLinkHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
                 const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
                 const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
