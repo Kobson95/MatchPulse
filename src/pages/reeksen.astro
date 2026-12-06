@@ -228,6 +228,23 @@ function formatCompactDatumServer(datumStr: string): string {
   return raw.length > 12 ? raw.slice(0, 12) : raw;
 }
 
+function sortMatchenOpDatumServer(rows: Record<string, string>[]): Record<string, string>[] {
+  return rows
+    .map((r, idx) => {
+      const datumStr = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+      const ts = parseDatumMs(datumStr);
+      const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "").trim();
+      return { r, idx, ts, thuis };
+    })
+    .sort((a, b) => {
+      if (a.ts !== b.ts) return a.ts - b.ts;
+      const teamCmp = a.thuis.localeCompare(b.thuis, "nl");
+      if (teamCmp !== 0) return teamCmp;
+      return a.idx - b.idx;
+    })
+    .map((item) => item.r);
+}
+
 function parseScorePair(matchRow: Record<string, string>): [number, number] | null {
   const gtRaw = pickField(
     matchRow,
@@ -314,7 +331,8 @@ function groepeerPerSpeeldag(rows: Record<string, string>[]) {
 
   let speeldagTeller = 0;
 
-  const groepen = sortedWeekends.map(([fridayMs, matchen], idx) => {
+  const groepen = sortedWeekends.map(([fridayMs, ruweMatchen], idx) => {
+    const matchen = sortMatchenOpDatumServer(ruweMatchen);
     const isVolledigeSpeeldag = matchen.length >= 4;
     if (isVolledigeSpeeldag) speeldagTeller += 1;
 
@@ -1478,6 +1496,23 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         return dt ? dt.getTime() : 0;
       }
 
+      function sortMatchenOpDatumClient(rows) {
+        return (rows || [])
+          .map((r, idx) => {
+            const datumStr = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
+            const ts = parseDatumMsClient(datumStr);
+            const thuis = pickFieldClient(r, ["thuis", "thuisploeg", "home"], "").trim();
+            return { r, idx, ts, thuis };
+          })
+          .sort((a, b) => {
+            if (a.ts !== b.ts) return a.ts - b.ts;
+            const teamCmp = a.thuis.localeCompare(b.thuis, "nl");
+            if (teamCmp !== 0) return teamCmp;
+            return a.idx - b.idx;
+          })
+          .map((item) => item.r);
+      }
+
       function formatDatumForViewport(datumStr) {
         const raw = String(datumStr ?? "").trim();
         if (!raw) return "-";
@@ -2029,7 +2064,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const sortedWeekends = Array.from(weekendMap.entries()).sort((a, b) => a[0] - b[0]);
         let speeldagTeller = 0;
 
-        const groepen = sortedWeekends.map(([fridayMs, matchen], idx) => {
+        const groepen = sortedWeekends.map(([fridayMs, ruweMatchen], idx) => {
+          const matchen = sortMatchenOpDatumClient(ruweMatchen);
           const isVolledigeSpeeldag = matchen.length >= 4;
           if (isVolledigeSpeeldag) speeldagTeller += 1;
 
