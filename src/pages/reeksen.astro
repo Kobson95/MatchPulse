@@ -225,13 +225,7 @@ function parseDatumMs(datumStr: string): number {
 function formatCompactDatumServer(datumStr: string): string {
   const raw = String(datumStr ?? "").trim();
   if (!raw) return "-";
-
-  const fridayMs = getWeekendFridayStartMs(raw);
-  if (fridayMs) {
-    return formatWeekendLabelServer(fridayMs, true);
-  }
-
-  return raw.length > 10 ? raw.slice(0, 10) : raw;
+  return raw.length > 12 ? raw.slice(0, 12) : raw;
 }
 
 function parseScorePair(matchRow: Record<string, string>): [number, number] | null {
@@ -1122,7 +1116,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 <table>
                   <thead>
                     <tr>
-                      <th>Weekend</th>
+                      <th>Datum</th>
                       <th>Thuis</th>
                       <th class="col-center">Uitslag</th>
                       <th>Uit</th>
@@ -1130,11 +1124,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                   </thead>
                   <tbody>
                     {groep.matchen.map((r) => {
-                      const rawDatum = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-");
-                      const weekendVolledig = groep.datum;
-                      const weekendKort = groep.fridayMs
-                        ? formatWeekendLabelServer(groep.fridayMs, true)
-                        : formatCompactDatumServer(rawDatum);
+                      const rawDatum = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-").trim() || "-";
+                      const datumKort = formatCompactDatumServer(rawDatum);
                       const thuisNaam = pickField(r, ["thuis", "thuisploeg", "home"], "-");
                       const uitNaam = pickField(r, ["uit", "uitploeg", "away"], "-");
                       const thuisSlug = slugifyClubServer(thuisNaam);
@@ -1147,8 +1138,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
                       return (
                         <tr>
-                          <td data-datum-volledig={weekendVolledig} data-datum-kort={weekendKort}>
-                            {weekendVolledig}
+                          <td data-datum-volledig={rawDatum} data-datum-kort={datumKort}>
+                            {rawDatum}
                           </td>
                           <td class="col-team">
                             {thuisSlug ? (
@@ -1491,14 +1482,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         const raw = String(datumStr ?? "").trim();
         if (!raw) return "-";
         const isMobile = window.innerWidth <= 640;
-
-        const fridayMs = getWeekendFridayStartMsClient(raw);
-        if (fridayMs) {
-          return formatWeekendLabelClient(fridayMs, isMobile);
-        }
-
         if (!isMobile) return raw;
-        return raw.length > 10 ? raw.slice(0, 10) : raw;
+        return raw.length > 12 ? raw.slice(0, 12) : raw;
       }
 
       function syncDatumCellsForViewport() {
@@ -2086,12 +2071,12 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
               return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">Geen wedstrijden op deze speeldag.</p></div>`;
             }
 
-            const weekendWeergave = escapeHtml(
-              g.fridayMs ? formatWeekendLabelClient(g.fridayMs, isMobile) : g.datum
-            );
-
             const rowsHtml = g.matchen
               .map((r) => {
+                const rawDatum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-").trim() || "-";
+                const datumWeergave = escapeHtml(
+                  isMobile && rawDatum.length > 12 ? rawDatum.slice(0, 12) : rawDatum
+                );
                 const thuis = renderClubLinkHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
                 const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
                 const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
@@ -2101,7 +2086,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
                 const uit = renderClubLinkHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
 
                 return `<tr>
-                  <td data-datum-volledig="${escapeHtml(g.datum)}">${weekendWeergave}</td>
+                  <td data-datum-volledig="${escapeHtml(rawDatum)}">${datumWeergave}</td>
                   <td class="col-team">${thuis}</td>
                   <td class="col-center">${
                     isGespeeld
@@ -2115,7 +2100,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
 
             return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><table>
               <thead><tr>
-                <th>Weekend</th>
+                <th>Datum</th>
                 <th>Thuis</th>
                 <th class="col-center">Uitslag</th>
                 <th>Uit</th>
