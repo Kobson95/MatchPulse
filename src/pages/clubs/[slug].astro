@@ -50,15 +50,6 @@ interface ClubPageProps {
   actueleReeksen: string[];
 }
 
-function slugifyClub(naam: string): string {
-  return String(naam || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
-
 function slugifyReeks(naam: string): string {
   return String(naam || "")
     .toLowerCase()
@@ -72,66 +63,77 @@ function maakGoogleMapsRouteUrl(adres: string, naam: string): string {
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(bestemming)}`;
 }
 
-function berekenVormReeksLokaal(
-  wedstrijden: VerrijkteWedstrijd[],
-  teamNaam: string,
-  limiet = 5
-): VormItem[] {
-  const doelSlug = slugifyClub(teamNaam);
-  if (!doelSlug) return [];
-
-  const gespeeld = wedstrijden.filter(
-    (w) => w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
-  );
-
-  const items: VormItem[] = [];
-  for (const w of gespeeld) {
-    const isThuis = slugifyClub(w.thuis) === doelSlug;
-    const isUit = slugifyClub(w.uit) === doelSlug;
-    if (!isThuis && !isUit) continue;
-
-    const gt = w.goalsThuis as number;
-    const gu = w.goalsUit as number;
-    const eigen = isThuis ? gt : gu;
-    const tegen = isThuis ? gu : gt;
-
-    let resultaat: VormResultaat = "G";
-    if (eigen > tegen) resultaat = "W";
-    else if (eigen < tegen) resultaat = "V";
-
-    items.push({
-      resultaat,
-      thuis: w.thuis,
-      uit: w.uit,
-      uitslag: `${gt} - ${gu}`,
-    });
+export async function getStaticPaths() {
+  function slugifyClubLocal(naam: string): string {
+    return String(naam || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
   }
 
-  return items.slice(-limiet);
-}
+  function berekenVormReeksLocal(
+    wedstrijden: VerrijkteWedstrijd[],
+    teamNaam: string,
+    limiet = 5
+  ): VormItem[] {
+    const doelSlug = slugifyClubLocal(teamNaam);
+    if (!doelSlug) return [];
 
-function vindVorigeEnVolgendeLokaal(
-  wedstrijden: VerrijkteWedstrijd[],
-  teamNaam: string
-): {
-  vorige: VerrijkteWedstrijd | null;
-  volgende: VerrijkteWedstrijd | null;
-} {
-  const doelSlug = slugifyClub(teamNaam);
-  const vanClub = wedstrijden.filter(
-    (w) => slugifyClub(w.thuis) === doelSlug || slugifyClub(w.uit) === doelSlug
-  );
+    const gespeeld = wedstrijden.filter(
+      (w) => w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
+    );
 
-  const gespeeld = vanClub.filter((w) => w.gespeeld);
-  const nogTeSpelen = vanClub.filter((w) => !w.gespeeld);
+    const items: VormItem[] = [];
+    for (const w of gespeeld) {
+      const isThuis = slugifyClubLocal(w.thuis) === doelSlug;
+      const isUit = slugifyClubLocal(w.uit) === doelSlug;
+      if (!isThuis && !isUit) continue;
 
-  return {
-    vorige: gespeeld.length > 0 ? gespeeld[gespeeld.length - 1] : null,
-    volgende: nogTeSpelen.length > 0 ? nogTeSpelen[0] : null,
-  };
-}
+      const gt = w.goalsThuis as number;
+      const gu = w.goalsUit as number;
+      const eigen = isThuis ? gt : gu;
+      const tegen = isThuis ? gu : gt;
 
-export async function getStaticPaths() {
+      let resultaat: VormResultaat = "G";
+      if (eigen > tegen) resultaat = "W";
+      else if (eigen < tegen) resultaat = "V";
+
+      items.push({
+        resultaat,
+        thuis: w.thuis,
+        uit: w.uit,
+        uitslag: `${gt} - ${gu}`,
+      });
+    }
+
+    return items.slice(-limiet);
+  }
+
+  function vindVorigeEnVolgendeLocal(
+    wedstrijden: VerrijkteWedstrijd[],
+    teamNaam: string
+  ): {
+    vorige: VerrijkteWedstrijd | null;
+    volgende: VerrijkteWedstrijd | null;
+  } {
+    const doelSlug = slugifyClubLocal(teamNaam);
+    const vanClub = wedstrijden.filter(
+      (w) =>
+        slugifyClubLocal(w.thuis) === doelSlug ||
+        slugifyClubLocal(w.uit) === doelSlug
+    );
+
+    const gespeeld = vanClub.filter((w) => w.gespeeld);
+    const nogTeSpelen = vanClub.filter((w) => !w.gespeeld);
+
+    return {
+      vorige: gespeeld.length > 0 ? gespeeld[gespeeld.length - 1] : null,
+      volgende: nogTeSpelen.length > 0 ? nogTeSpelen[0] : null,
+    };
+  }
+
   let actueleReeksen: string[] = [...REEKSEN];
   let ploegenRows: Record<string, string>[] = [];
   let wedstrijdenRows: Record<string, string>[] = [];
@@ -155,7 +157,7 @@ export async function getStaticPaths() {
 
   for (const row of ploegenRows) {
     const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
-    const s = slugifyClub(naam);
+    const s = slugifyClubLocal(naam);
     if (s && !clubInfoMap.has(s)) {
       clubInfoMap.set(s, {
         naam,
@@ -170,7 +172,7 @@ export async function getStaticPaths() {
       pickField(row, ["thuis", "thuisploeg", "home"], "").trim(),
       pickField(row, ["uit", "uitploeg", "away"], "").trim(),
     ]) {
-      const s = slugifyClub(veld);
+      const s = slugifyClubLocal(veld);
       if (s && !clubInfoMap.has(s)) {
         clubInfoMap.set(s, { naam: veld, reeks });
       }
@@ -191,7 +193,7 @@ export async function getStaticPaths() {
     let clubLat: number | null = null;
     let clubLng: number | null = null;
 
-    const matchCoord = coordsList.find((c) => slugifyClub(c.naam) === slug);
+    const matchCoord = coordsList.find((c) => slugifyClubLocal(c.naam) === slug);
     if (matchCoord) {
       clubAdres = matchCoord.adres;
       clubLat = matchCoord.lat;
@@ -241,7 +243,8 @@ export async function getStaticPaths() {
 
       const idx = reeksPloegen.findIndex(
         (row) =>
-          slugifyClub(pickField(row, ["ploeg", "team", "naam", "club"], "")) === slug
+          slugifyClubLocal(pickField(row, ["ploeg", "team", "naam", "club"], "")) ===
+          slug
       );
       if (idx >= 0) {
         const rij = reeksPloegen[idx];
@@ -266,11 +269,12 @@ export async function getStaticPaths() {
     }
 
     const verrijkt = alleVerrijkteWedstrijden.filter(
-      (w) => slugifyClub(w.thuis) === slug || slugifyClub(w.uit) === slug
+      (w) =>
+        slugifyClubLocal(w.thuis) === slug || slugifyClubLocal(w.uit) === slug
     );
 
-    const vormReeks = berekenVormReeksLokaal(verrijkt, clubNaam, 5);
-    const nabije = vindVorigeEnVolgendeLokaal(verrijkt, clubNaam);
+    const vormReeks = berekenVormReeksLocal(verrijkt, clubNaam, 5);
+    const nabije = vindVorigeEnVolgendeLocal(verrijkt, clubNaam);
 
     const clubWedstrijden = verrijkt.map((w) => ({
       datum: w.datum,
@@ -291,7 +295,7 @@ export async function getStaticPaths() {
           ["ploeg", "team", "club", "vereniging"],
           ""
         ).trim();
-        return ploegVeld && slugifyClub(ploegVeld) === slug;
+        return ploegVeld && slugifyClubLocal(ploegVeld) === slug;
       })
       .map((row) => ({
         speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
@@ -309,7 +313,7 @@ export async function getStaticPaths() {
           ["ploeg", "team", "club", "vereniging"],
           ""
         ).trim();
-        return ploegVeld && slugifyClub(ploegVeld) === slug;
+        return ploegVeld && slugifyClubLocal(ploegVeld) === slug;
       })
       .map((row) => ({
         speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
