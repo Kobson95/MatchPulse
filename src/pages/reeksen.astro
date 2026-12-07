@@ -956,8 +956,6 @@ const kaartenPerPloegGroepen: {
           return "";
         }
 
-        const totaal = ploegenRows.length;
-
         return ploegenRows
           .map((rij, idx) => {
             const rang = idx + 1;
@@ -974,17 +972,9 @@ const kaartenPerPloegGroepen: {
             const ds = dsRaw !== "" ? toNumberClient(dsRaw) : dv - dt;
             const dsFormatted = ds > 0 ? `+${ds}` : String(ds);
             const punten = toNumberClient(pickFieldClient(rij, ["punten", "ptn", "pts"], "0"));
-            const rangClass = rang === 1 ? "st-rang-pill is-top" : "st-rang-pill";
-            const zoneClass =
-              rang === 1
-                ? "is-leader"
-                : rang >= 2 && rang <= 4
-                  ? "is-top-zone"
-                  : totaal >= 14 && rang >= totaal - 1
-                    ? "is-relegation-zone"
-                    : totaal >= 12 && rang === totaal - 2
-                      ? "is-playout-zone"
-                      : "";
+            const isLeader = rang === 1;
+            const rangClass = isLeader ? "st-rang-pill is-top" : "st-rang-pill";
+            const rowClass = isLeader ? "is-leader" : "";
             const slug = slugifyClient(ploeg);
             const clubHtml = slug
               ? `<a href="/clubs/${encodeURIComponent(slug)}" class="st-club-link">${escapeHtml(ploeg)}</a>`
@@ -994,7 +984,7 @@ const kaartenPerPloegGroepen: {
               ? renderVormBadgesClient(vormMap.get(slug) || [])
               : `<span class="st-vorm-leeg">—</span>`;
 
-            return `<tr class="${zoneClass}">
+            return `<tr class="${rowClass}">
               <td class="st-col-num"><span class="${rangClass}">${rang}</span></td>
               <td class="st-col-team">${clubHtml}</td>
               <td class="st-col-num">${g}</td>
