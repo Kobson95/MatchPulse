@@ -1,4 +1,6 @@
 ---
+export const prerender = false;
+
 import BaseLayout from "../layouts/BaseLayout.astro";
 import StandenTabel, {
   type PloegRij,
@@ -7,8 +9,13 @@ import StandenTabel, {
 import KlassementMetPeriodes from "../components/KlassementMetPeriodes.astro";
 import WedstrijdenOverzicht from "../components/WedstrijdenOverzicht.astro";
 import {
+  ALLE_13_REEKSEN,
+  maakReeksUrl,
+  slugifyReeks,
+  vindJuisteReeks,
+} from "../lib/reeks-routing";
+import {
   REEKSEN,
-  STANDAARD_REEKS,
   SHEET_URLS,
   filterByReeks,
   loadVoetbalscoresData,
@@ -18,14 +25,6 @@ import {
   type VerrijkteWedstrijd,
 } from "../lib/sheets";
 import type { KlassementRij, PeriodeKlassement } from "../lib/stats";
-
-function slugifyReeks(naam: string): string {
-  return String(naam || "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 function slugifyPloeg(naam: string): string {
   return String(naam || "")
@@ -38,23 +37,6 @@ function slugifyPloeg(naam: string): string {
 
 function normalizeTeamName(naam: string): string {
   return String(naam || "").replace(/\s+/g, " ").trim();
-}
-
-function normalizeReeksName(rawValue: string, beschikbareReeksen: readonly string[]): string {
-  const cleaned = String(rawValue || "").trim();
-  if (!cleaned) return beschikbareReeksen[0] || STANDAARD_REEKS;
-
-  const exact = beschikbareReeksen.find(
-    (r) => r.trim().toLowerCase() === cleaned.toLowerCase()
-  );
-  if (exact) return exact;
-
-  const slugMatch = beschikbareReeksen.find(
-    (r) => slugifyReeks(r) === slugifyReeks(cleaned)
-  );
-  if (slugMatch) return slugMatch;
-
-  return cleaned;
 }
 
 function parseSpeeldagNummer(raw: string): number {
@@ -337,7 +319,8 @@ function bouwPeriodesVolgensSpeeldagen(
   });
 }
 
-let actueleReeksen: string[] = [...REEKSEN];
+let actueleReeksen: string[] =
+  REEKSEN && REEKSEN.length >= 13 ? [...REEKSEN] : [...ALLE_13_REEKSEN];
 let allePloegen: Record<string, string>[] = [];
 let alleWedstrijden: Record<string, string>[] = [];
 let alleKaarten: Record<string, string>[] = [];
@@ -347,7 +330,10 @@ let foutmelding = "";
 try {
   const data = await loadVoetbalscoresData();
   if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
-    actueleReeksen = [...data.reeksen];
+    const gecombineerd = Array.from(
+      new Set([...data.reeksen, ...ALLE_13_REEKSEN].map((r) => String(r).trim()).filter(Boolean))
+    );
+    actueleReeksen = gecombineerd;
   }
   allePloegen = Array.isArray(data?.ploegen) ? data.ploegen : [];
   alleWedstrijden = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
@@ -358,8 +344,12 @@ try {
     "De gegevens uit het spreadsheet konden niet worden geladen. Controleer de verbinding of probeer later opnieuw.";
 }
 
-const queryReeksParam = Astro.url.searchParams.get("reeks") || "";
-const gekozenReeks = normalizeReeksName(queryReeksParam, actueleReeksen);
+const queryReeksParam =
+  Astro.url.searchParams.get("reeks") ||
+  Astro.url.searchParams.get("divisie") ||
+  Astro.url.searchParams.get("competitie") ||
+  "";
+const gekozenReeks = vindJuisteReeks(queryReeksParam, actueleReeksen);
 
 const ploegenInReeks = filterByReeks(allePloegen, gekozenReeks, "ploegen");
 const standenInReeks = bouwStanden(ploegenInReeks);
@@ -522,6 +512,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       font-weight: 700;
       cursor: pointer;
       transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      text-decoration: none;
     }
 
     .tab-btn:hover {
@@ -972,6 +963,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           .toLowerCase()
           .normalize("NFD")
           .replace(/[\u0300-\u036f]/g, "")
+          .replace(/\b(\d+)(de|ste|e)\b/g, "$1e")
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-+|-+$/g, "");
       }
@@ -1130,12 +1122,10 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       }
 
       function filterRowsClient(records, reeksNaam, type) {
-        const target = String(reeksNaam || "").trim().toLowerCase();
+        const targetSlug = slugifyClient(reeksNaam);
         const filtered = (records || []).filter((rec) => {
-          const rowReeks = pickFieldClient(rec, ["reeks", "divisie", "competitie"], "")
-            .trim()
-            .toLowerCase();
-          if (rowReeks !== target) return false;
+          const rowReeks = pickFieldClient(rec, ["reeks", "divisie", "competitie"], "").trim();
+          if (slugifyClient(rowReeks) !== targetSlug) return false;
           if (type === "ploegen") {
             return pickFieldClient(rec, ["ploeg", "team", "naam"], "").trim() !== "";
           }
@@ -1682,7 +1672,8 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       async function syncReeksFromUrl() {
         try {
           const params = new URLSearchParams(window.location.search);
-          const paramReeks = params.get("reeks");
+          const paramReeks =
+            params.get("reeks") || params.get("divisie") || params.get("competitie");
           if (!paramReeks) return;
 
           const paramSlug = slugifyClient(paramReeks);
