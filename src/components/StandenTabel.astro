@@ -19,50 +19,68 @@ interface Props {
 
 const { reeks, standen } = Astro.props;
 const veiligeStanden = Array.isArray(standen) ? standen : [];
+
+function slugifyClub(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 ---
 
-<section class="card">
-  <div class="card-header">
+<section class="standen-card-box">
+  <div class="standen-card-head">
     <h2 data-standen-titel>Standen — {reeks}</h2>
   </div>
 
   {veiligeStanden.length > 0 ? (
-    <div class="table-wrap">
-      <table class="standen-table">
+    <div class="standen-table-wrap">
+      <table class="standen-grid-table">
         <thead>
           <tr>
-            <th class="col-center">Rang</th>
-            <th class="col-team">Ploeg</th>
-            <th class="col-center">G</th>
-            <th class="col-center">W</th>
-            <th class="col-center">GL</th>
-            <th class="col-center">V</th>
-            <th class="col-center">DV</th>
-            <th class="col-center">DT</th>
-            <th class="col-center">DS</th>
-            <th class="col-right">Punten</th>
+            <th class="st-col-rang">Rang</th>
+            <th class="st-col-ploeg">Ploeg</th>
+            <th class="st-col-num">G</th>
+            <th class="st-col-num">W</th>
+            <th class="st-col-num">GL</th>
+            <th class="st-col-num">V</th>
+            <th class="st-col-num">DV</th>
+            <th class="st-col-num">DT</th>
+            <th class="st-col-num">DS</th>
+            <th class="st-col-ptn">Punten</th>
           </tr>
         </thead>
         <tbody data-standen-body>
           {veiligeStanden.map((rij, index) => {
             const rang = rij.rang ?? index + 1;
+            const slug = slugifyClub(rij.ploeg);
             return (
               <tr>
-                <td class="col-center">
-                  <span class:list={["rang-pill", { "rang-top": rang === 1 }]}>
+                <td class="st-col-rang">
+                  <span class:list={["st-rang-pill", { "is-top": rang === 1 }]}>
                     {rang}
                   </span>
                 </td>
-                <td class="col-team">{rij.ploeg}</td>
-                <td class="col-center">{rij.g}</td>
-                <td class="col-center">{rij.w}</td>
-                <td class="col-center">{rij.gl}</td>
-                <td class="col-center">{rij.v}</td>
-                <td class="col-center">{rij.dv}</td>
-                <td class="col-center">{rij.dt}</td>
-                <td class="col-center">{rij.ds}</td>
-                <td class="col-right">
-                  <span class="pts-badge">{rij.punten}</span>
+                <td class="st-col-ploeg">
+                  {slug ? (
+                    <a href={`/clubs/${encodeURIComponent(slug)}`} class="st-club-link">
+                      {rij.ploeg}
+                    </a>
+                  ) : (
+                    rij.ploeg
+                  )}
+                </td>
+                <td class="st-col-num">{rij.g}</td>
+                <td class="st-col-num">{rij.w}</td>
+                <td class="st-col-num">{rij.gl}</td>
+                <td class="st-col-num">{rij.v}</td>
+                <td class="st-col-num">{rij.dv}</td>
+                <td class="st-col-num">{rij.dt}</td>
+                <td class="st-col-num">{rij.ds}</td>
+                <td class="st-col-ptn">
+                  <span class="st-pts-badge">{rij.punten}</span>
                 </td>
               </tr>
             );
@@ -71,12 +89,14 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
       </table>
     </div>
   ) : (
-    <p class="empty" data-standen-empty>Nog geen standen beschikbaar voor deze reeks.</p>
+    <p class="standen-empty-msg" data-standen-empty>
+      Nog geen standen beschikbaar voor deze reeks.
+    </p>
   )}
 </section>
 
-<style>
-  .card {
+<style is:global>
+  .standen-card-box {
     background: var(--card, #111827);
     border: 1px solid var(--border, #243044);
     border-radius: 12px;
@@ -84,84 +104,97 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
     margin-bottom: 1.35rem;
   }
 
-  .card-header {
+  .standen-card-head {
     background: var(--card-header, #172033);
     border-bottom: 1px solid var(--border, #243044);
     padding: 0.85rem 1.1rem;
   }
 
-  .card-header h2 {
+  .standen-card-head h2 {
     margin: 0;
     font-size: 1.05rem;
     font-weight: 700;
     color: var(--text, #f8fafc);
   }
 
-  .table-wrap {
+  .standen-table-wrap {
     width: 100%;
     overflow-x: auto;
   }
 
-  .standen-table {
+  .standen-grid-table {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
     font-size: 0.9rem;
     font-variant-numeric: tabular-nums;
   }
 
-  .standen-table thead th {
+  .standen-grid-table thead th {
     background: rgba(15, 23, 42, 0.65);
     color: var(--muted, #94a3b8);
     font-weight: 700;
     font-size: 0.76rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.72rem 0.85rem;
+    padding: 0.7rem 0.75rem;
     border-bottom: 1px solid var(--border, #243044);
     white-space: nowrap;
-    text-align: left;
     vertical-align: middle;
   }
 
-  .standen-table thead th.col-center {
-    text-align: center;
-  }
-
-  .standen-table thead th.col-right {
-    text-align: right;
-  }
-
-  .standen-table tbody td {
-    padding: 0.72rem 0.85rem;
+  .standen-grid-table tbody td {
+    padding: 0.68rem 0.75rem;
     border-bottom: 1px solid rgba(36, 48, 68, 0.75);
     white-space: nowrap;
     color: var(--text, #f8fafc);
     vertical-align: middle;
   }
 
-  .standen-table tbody tr:last-child td {
+  .standen-grid-table tbody tr:last-child td {
     border-bottom: none;
   }
 
-  .standen-table tbody tr:hover {
+  .standen-grid-table tbody tr:hover {
     background: var(--row-hover, rgba(34, 197, 94, 0.06));
   }
 
-  .col-center {
+  .st-col-rang {
+    width: 4.5rem;
     text-align: center;
   }
 
-  .col-right {
-    text-align: right;
-  }
-
-  .col-team {
-    font-weight: 600;
-    min-width: 180px;
+  .st-col-ploeg {
+    width: auto;
+    min-width: 13rem;
     text-align: left;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .rang-pill {
+  .st-col-num {
+    width: 3.6rem;
+    text-align: center;
+  }
+
+  .st-col-ptn {
+    width: 5.2rem;
+    text-align: center;
+  }
+
+  .st-club-link {
+    color: inherit;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .st-club-link:hover {
+    color: #4ade80;
+    text-decoration: underline;
+  }
+
+  .st-rang-pill {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -175,15 +208,15 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
     font-size: 0.82rem;
   }
 
-  .rang-top {
+  .st-rang-pill.is-top {
     background: var(--accent-soft, rgba(34, 197, 94, 0.14));
     color: #4ade80;
     border: 1px solid rgba(34, 197, 94, 0.35);
   }
 
-  .pts-badge {
+  .st-pts-badge {
     display: inline-block;
-    min-width: 2rem;
+    min-width: 2.1rem;
     text-align: center;
     padding: 0.2rem 0.5rem;
     border-radius: 6px;
@@ -192,7 +225,7 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
     font-weight: 800;
   }
 
-  .empty {
+  .standen-empty-msg {
     color: var(--muted, #94a3b8);
     font-size: 0.9rem;
     margin: 0;
