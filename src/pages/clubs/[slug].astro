@@ -46,7 +46,7 @@ interface ClubPageProps {
     gespeeld: boolean;
   }[];
   clubTopschutters: { speler: string; goals: number }[];
-  clubKaarten: { speler: string; geel: number; rood: number }[];
+  clubKaarten: { speler: string; geel: number; rood: number; laatsteGeel: string }[];
   actueleReeksen: string[];
 }
 
@@ -319,6 +319,11 @@ export async function getStaticPaths() {
         speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
         geel: toNumber(pickField(row, ["geel", "gele kaarten", "yellow"], "0")),
         rood: toNumber(pickField(row, ["rood", "rode kaarten", "red"], "0")),
+        laatsteGeel: pickField(
+          row,
+          ["laatste gele kaart", "laatste geel", "datum laatste gele kaart", "datum geel"],
+          ""
+        ).trim(),
       }))
       .filter((k) => k.speler !== "" && (k.geel > 0 || k.rood > 0))
       .sort((a, b) => {
@@ -771,6 +776,20 @@ const heeftLocatieData =
       font-weight: 800;
     }
 
+    .club-laatste-geel {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.28rem;
+      padding: 0.22rem 0.56rem;
+      border-radius: 7px;
+      background: rgba(254, 249, 195, 0.14);
+      color: #fef08a;
+      border: 1px solid rgba(253, 224, 71, 0.32);
+      font-size: 0.78rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
     .uitslag-pill {
       display: inline-block;
       padding: 0.2rem 0.55rem;
@@ -1032,28 +1051,38 @@ const heeftLocatieData =
           </div>
 
           {clubKaarten.length > 0 ? (
-            <table class="list-table">
-              <thead>
-                <tr>
-                  <th>Speler</th>
-                  <th>Geel</th>
-                  <th>Rood</th>
-                </tr>
-              </thead>
-              <tbody>
-                {clubKaarten.map((k) => (
+            <div style="overflow-x: auto;">
+              <table class="list-table">
+                <thead>
                   <tr>
-                    <td><strong>{k.speler}</strong></td>
-                    <td>
-                      <span class="club-kaart-geel">{k.geel}</span>
-                    </td>
-                    <td>
-                      <span class="club-kaart-rood">{k.rood}</span>
-                    </td>
+                    <th>Speler</th>
+                    <th>Geel</th>
+                    <th>Rood</th>
+                    <th>Laatste geel</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {clubKaarten.map((k) => (
+                    <tr>
+                      <td><strong>{k.speler}</strong></td>
+                      <td>
+                        <span class="club-kaart-geel">{k.geel}</span>
+                      </td>
+                      <td>
+                        <span class="club-kaart-rood">{k.rood}</span>
+                      </td>
+                      <td>
+                        {k.laatsteGeel ? (
+                          <span class="club-laatste-geel">🟨 {k.laatsteGeel}</span>
+                        ) : (
+                          <span class="muted-note">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <p class="muted-note">Geen kaarten geregistreerd voor deze club.</p>
           )}
