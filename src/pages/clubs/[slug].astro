@@ -384,6 +384,8 @@ const {
 
 const routeUrl = maakGoogleMapsRouteUrl(clubAdres, clubNaam);
 const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
+const heeftLocatieData =
+  Boolean(clubAdres.trim()) || (clubLat !== null && clubLng !== null);
 ---
 
 <BaseLayout
@@ -391,50 +393,87 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
   reeksen={actueleReeksen}
   activePage="reeksen"
 >
+  <link
+    slot="head"
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+
   <style is:global slot="head">
     .club-head {
-      padding: 1.5rem 0 1rem;
+      padding: 1.5rem 0 0.85rem;
     }
 
     .club-hero-card {
-      background: linear-gradient(155deg, rgba(22, 32, 53, 0.96), rgba(15, 23, 42, 0.93));
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 90% 15%, rgba(34, 197, 94, 0.14), transparent 45%),
+        linear-gradient(155deg, rgba(22, 32, 53, 0.97), rgba(13, 20, 36, 0.96));
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 1.4rem 1.5rem;
+      border-radius: 20px;
+      padding: 1.5rem 1.6rem;
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 1rem;
+      gap: 1.2rem;
       flex-wrap: wrap;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+    }
+
+    .club-hero-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.55rem;
     }
 
     .club-reeks-pill {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
       font-size: 0.76rem;
       font-weight: 700;
       color: #86efac;
       background: var(--accent-soft);
-      padding: 0.24rem 0.68rem;
+      border: 1px solid rgba(34, 197, 94, 0.28);
+      padding: 0.25rem 0.72rem;
       border-radius: 999px;
-      margin-bottom: 0.5rem;
+    }
+
+    .club-rank-pill {
+      display: inline-flex;
+      align-items: center;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      background: rgba(148, 163, 184, 0.12);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
     }
 
     .club-hero-card h1 {
-      font-size: clamp(1.5rem, 3.8vw, 2.1rem);
-      line-height: 1.15;
-      letter-spacing: -0.02em;
-      margin-bottom: 0.35rem;
+      font-size: clamp(1.55rem, 3.8vw, 2.2rem);
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+      margin-bottom: 0.4rem;
     }
 
     .club-address {
       color: var(--text-muted);
-      font-size: 0.88rem;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
     }
 
     .club-actions {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.55rem;
       flex-wrap: wrap;
     }
 
@@ -442,19 +481,21 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
       display: inline-flex;
       align-items: center;
       gap: 0.35rem;
-      padding: 0.55rem 0.92rem;
+      padding: 0.58rem 0.95rem;
       border-radius: 10px;
       font-size: 0.85rem;
       font-weight: 700;
       border: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.05);
       color: var(--text);
-      transition: background-color 0.15s ease, border-color 0.15s ease;
+      text-decoration: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
     }
 
     .club-btn:hover {
-      border-color: rgba(34, 197, 94, 0.45);
+      border-color: rgba(34, 197, 94, 0.48);
       background: var(--accent-soft);
+      transform: translateY(-1px);
     }
 
     .club-btn--primary {
@@ -465,78 +506,116 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
 
     .club-btn--primary:hover {
       background: var(--accent-hover);
+      color: #052e16;
     }
 
     .club-section {
-      padding: 0.5rem 0 1.4rem;
+      padding: 0.45rem 0 2.2rem;
     }
 
     .stats-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-      gap: 0.6rem;
-      margin-bottom: 1rem;
+      grid-template-columns: repeat(6, minmax(110px, 1fr));
+      gap: 0.65rem;
+      margin-bottom: 1.05rem;
     }
 
     .stat-box {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.75rem 0.85rem;
+      border-radius: 14px;
+      padding: 0.8rem 0.85rem;
       text-align: center;
+      transition: border-color 0.15s ease;
+    }
+
+    .stat-box:hover {
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+
+    .stat-box--highlight {
+      border-color: rgba(34, 197, 94, 0.38);
+      background: linear-gradient(180deg, rgba(34, 197, 94, 0.08), var(--bg-card));
     }
 
     .stat-label {
       display: block;
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       color: var(--text-muted);
       text-transform: uppercase;
-      letter-spacing: 0.04em;
-      margin-bottom: 0.2rem;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
     }
 
     .stat-value {
-      font-size: 1.15rem;
+      font-size: 1.2rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .stat-box--highlight .stat-value {
+      color: #4ade80;
     }
 
     .two-col-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
-      gap: 0.8rem;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 0.85rem;
       margin-bottom: 1rem;
     }
 
     .panel {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 15px;
-      padding: 1.05rem 1.15rem;
+      border-radius: 16px;
+      padding: 1.15rem 1.25rem;
+      margin-bottom: 1rem;
+    }
+
+    .two-col-grid .panel {
+      margin-bottom: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.75rem;
     }
 
     .panel h2 {
-      font-size: 1.02rem;
-      margin-bottom: 0.65rem;
+      font-size: 1.04rem;
+      margin: 0;
+      letter-spacing: -0.01em;
+    }
+
+    .panel-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
     }
 
     .vorm-row {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: 0.45rem;
       flex-wrap: wrap;
-      margin-top: 0.4rem;
+      margin: 0.5rem 0 0.85rem;
     }
 
     .vorm-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 28px;
-      height: 28px;
-      border-radius: 7px;
-      font-size: 0.78rem;
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      font-size: 0.8rem;
       font-weight: 800;
+      cursor: help;
     }
 
     .vorm-W {
@@ -558,13 +637,70 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
     }
 
     .match-mini {
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       color: var(--text);
-      padding: 0.55rem 0.7rem;
-      border-radius: 10px;
-      background: rgba(11, 16, 27, 0.5);
+      padding: 0.62rem 0.78rem;
+      border-radius: 11px;
+      background: rgba(11, 16, 27, 0.55);
       border: 1px solid var(--border);
-      margin-top: 0.45rem;
+      margin-top: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .match-mini-tag {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+    }
+
+    .locatie-adres-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      padding: 0.7rem 0.85rem;
+      border-radius: 12px;
+      background: rgba(11, 16, 27, 0.55);
+      border: 1px solid var(--border);
+      margin-bottom: 0.8rem;
+      font-size: 0.88rem;
+    }
+
+    .club-map-wrapper {
+      position: relative;
+      width: 100%;
+      height: 270px;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #10192b;
+    }
+
+    #club-map {
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    .club-map-status {
+      position: absolute;
+      bottom: 0.6rem;
+      left: 0.6rem;
+      z-index: 400;
+      background: rgba(15, 23, 42, 0.9);
+      color: #e2e8f0;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      padding: 0.3rem 0.65rem;
+      border-radius: 8px;
+      font-size: 0.76rem;
+      pointer-events: none;
     }
 
     .list-table {
@@ -576,7 +712,7 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
 
     .list-table th,
     .list-table td {
-      padding: 0.55rem 0.65rem;
+      padding: 0.58rem 0.65rem;
       border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: middle;
@@ -584,13 +720,27 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
 
     .list-table th {
       color: var(--text-muted);
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       text-transform: uppercase;
-      letter-spacing: 0.03em;
+      letter-spacing: 0.04em;
     }
 
     .list-table tr:last-child td {
       border-bottom: none;
+    }
+
+    .goal-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.9rem;
+      padding: 0.18rem 0.5rem;
+      border-radius: 7px;
+      background: rgba(34, 197, 94, 0.15);
+      color: #4ade80;
+      border: 1px solid rgba(34, 197, 94, 0.32);
+      font-size: 0.8rem;
+      font-weight: 800;
     }
 
     .club-kaart-geel {
@@ -621,9 +771,37 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
       font-weight: 800;
     }
 
+    .uitslag-pill {
+      display: inline-block;
+      padding: 0.2rem 0.55rem;
+      border-radius: 7px;
+      font-weight: 800;
+      font-size: 0.82rem;
+    }
+
+    .uitslag-pill.is-gespeeld {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .uitslag-pill.is-open {
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 0.78rem;
+    }
+
     .muted-note {
       color: var(--text-muted);
       font-size: 0.85rem;
+      margin: 0;
+    }
+
+    @media (max-width: 900px) {
+      .stats-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
     }
 
     @media (max-width: 640px) {
@@ -631,11 +809,14 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
         padding: 0.95rem 0 0.7rem;
       }
       .club-hero-card {
-        padding: 1rem;
-        border-radius: 14px;
+        padding: 1.05rem;
+        border-radius: 16px;
       }
       .stats-grid {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .club-map-wrapper {
+        height: 230px;
       }
     }
   </style>
@@ -644,19 +825,32 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
     <div class="container">
       <div class="club-hero-card">
         <div>
-          {clubReeks && <span class="club-reeks-pill">{clubReeks}</span>}
+          <div class="club-hero-meta">
+            {clubReeks && <span class="club-reeks-pill">{clubReeks}</span>}
+            {rangschikking !== "—" && (
+              <span class="club-rank-pill">Rangschikking: #{rangschikking}</span>
+            )}
+          </div>
           <h1>{clubNaam}</h1>
           <p class="club-address">
-            {clubAdres
-              ? `Terrein / Adres: ${clubAdres}`
-              : clubLat !== null && clubLng !== null
-                ? `Coördinaten: ${clubLat}, ${clubLng}`
-                : "Adresgegevens nog niet ingevuld"}
+            <span>📍</span>
+            <span>
+              {clubAdres
+                ? clubAdres
+                : clubLat !== null && clubLng !== null
+                  ? `Coördinaten: ${clubLat}, ${clubLng}`
+                  : "Adresgegevens nog niet ingevuld"}
+            </span>
           </p>
         </div>
 
         <div class="club-actions">
-          <a href={routeUrl} target="_blank" rel="noopener noreferrer" class="club-btn club-btn--primary">
+          <a
+            href={routeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="club-btn club-btn--primary"
+          >
             Route via Google Maps ↗
           </a>
           {reeksSlug && (
@@ -680,7 +874,7 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
           <span class="stat-label">Plaats</span>
           <span class="stat-value">{rangschikking}</span>
         </div>
-        <div class="stat-box">
+        <div class="stat-box stat-box--highlight">
           <span class="stat-label">Punten</span>
           <span class="stat-value">{puntenAantal}</span>
         </div>
@@ -704,8 +898,11 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
 
       <div class="two-col-grid">
         <div class="panel">
-          <h2>Vorm &amp; nabije wedstrijden</h2>
-          <p class="muted-note">Laatste wedstrijden (meest recente rechts):</p>
+          <div class="panel-head">
+            <h2>Vorm &amp; nabije wedstrijden</h2>
+            <span class="panel-sub">Laatste 5 gespeeld</span>
+          </div>
+
           {vormReeks.length > 0 ? (
             <div class="vorm-row">
               {vormReeks.map((item) => (
@@ -718,43 +915,107 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
               ))}
             </div>
           ) : (
-            <p class="muted-note" style="margin-top: 0.35rem;">Nog geen vormreeks beschikbaar.</p>
+            <p class="muted-note" style="margin-bottom: 0.75rem;">
+              Nog geen vormreeks beschikbaar.
+            </p>
           )}
 
           {vorigeWedstrijd && (
             <div class="match-mini">
-              <strong>Vorige:</strong> {vorigeWedstrijd.thuis} — {vorigeWedstrijd.uit}
+              <div>
+                <span class="match-mini-tag">Vorige wedstrijd</span>
+                <div>
+                  <strong>{vorigeWedstrijd.thuis}</strong> — <strong>{vorigeWedstrijd.uit}</strong>
+                </div>
+              </div>
               {vorigeWedstrijd.gespeeld &&
-              vorigeWedstrijd.goalsThuis !== null &&
-              vorigeWedstrijd.goalsUit !== null
-                ? ` (${vorigeWedstrijd.goalsThuis} - ${vorigeWedstrijd.goalsUit})`
-                : ""}
+                vorigeWedstrijd.goalsThuis !== null &&
+                vorigeWedstrijd.goalsUit !== null && (
+                  <span class="uitslag-pill is-gespeeld">
+                    {vorigeWedstrijd.goalsThuis} - {vorigeWedstrijd.goalsUit}
+                  </span>
+                )}
             </div>
           )}
 
           {volgendeWedstrijd && (
             <div class="match-mini">
-              <strong>Volgende:</strong> {volgendeWedstrijd.thuis} — {volgendeWedstrijd.uit}
-              {volgendeWedstrijd.datum ? ` • ${volgendeWedstrijd.datum}` : ""}
+              <div>
+                <span class="match-mini-tag">Volgende wedstrijd</span>
+                <div>
+                  <strong>{volgendeWedstrijd.thuis}</strong> — <strong>{volgendeWedstrijd.uit}</strong>
+                </div>
+              </div>
+              {volgendeWedstrijd.datum && (
+                <span class="uitslag-pill is-open">{volgendeWedstrijd.datum}</span>
+              )}
             </div>
           )}
         </div>
 
         <div class="panel">
-          <h2>Topschutters &amp; kaarten</h2>
+          <div class="panel-head">
+            <h2>Terrein &amp; locatie</h2>
+            <span class="panel-sub">Kaartweergave</span>
+          </div>
+
+          <div class="locatie-adres-box">
+            <div>
+              <strong>{clubNaam}</strong>
+              <div class="muted-note">
+                {clubAdres ||
+                  (clubLat !== null && clubLng !== null
+                    ? `${clubLat}, ${clubLng}`
+                    : "Geen exact adres opgegeven")}
+              </div>
+            </div>
+            <a
+              href={routeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="club-btn"
+            >
+              Open route ↗
+            </a>
+          </div>
+
+          {heeftLocatieData ? (
+            <div class="club-map-wrapper">
+              <div id="club-map"></div>
+              <div class="club-map-status" data-map-status>
+                Kaart laden...
+              </div>
+            </div>
+          ) : (
+            <p class="muted-note">
+              Voeg een adres of coördinaten toe voor deze club om een kaartje weer te geven.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div class="two-col-grid" style="margin-top: 1rem;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Topschutters</h2>
+            <span class="panel-sub">{clubTopschutters.length} spelers</span>
+          </div>
+
           {clubTopschutters.length > 0 ? (
             <table class="list-table">
               <thead>
                 <tr>
                   <th>Speler</th>
-                  <th>Goals</th>
+                  <th style="text-align: right;">Goals</th>
                 </tr>
               </thead>
               <tbody>
                 {clubTopschutters.map((s) => (
                   <tr>
-                    <td>{s.speler}</td>
-                    <td><strong>{s.goals}</strong></td>
+                    <td><strong>{s.speler}</strong></td>
+                    <td style="text-align: right;">
+                      <span class="goal-pill">{s.goals}</span>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -762,12 +1023,19 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
           ) : (
             <p class="muted-note">Geen topschutters geregistreerd voor deze club.</p>
           )}
+        </div>
 
-          {clubKaarten.length > 0 && (
-            <table class="list-table" style="margin-top: 0.75rem;">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Kaarten</h2>
+            <span class="panel-sub">{clubKaarten.length} spelers</span>
+          </div>
+
+          {clubKaarten.length > 0 ? (
+            <table class="list-table">
               <thead>
                 <tr>
-                  <th>Speler (kaarten)</th>
+                  <th>Speler</th>
                   <th>Geel</th>
                   <th>Rood</th>
                 </tr>
@@ -786,12 +1054,18 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
                 ))}
               </tbody>
             </table>
+          ) : (
+            <p class="muted-note">Geen kaarten geregistreerd voor deze club.</p>
           )}
         </div>
       </div>
 
       <div class="panel">
-        <h2>Alle wedstrijden van {clubNaam}</h2>
+        <div class="panel-head">
+          <h2>Alle wedstrijden van {clubNaam}</h2>
+          <span class="panel-sub">{clubWedstrijden.length} wedstrijden</span>
+        </div>
+
         {clubWedstrijden.length > 0 ? (
           <div style="overflow-x: auto;">
             <table class="list-table">
@@ -809,9 +1083,15 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
                   <tr>
                     <td>{w.speeldag > 0 ? w.speeldag : "—"}</td>
                     <td>{w.datum || "—"}</td>
-                    <td>{w.thuis}</td>
-                    <td><strong>{w.uitslag}</strong></td>
-                    <td>{w.uit}</td>
+                    <td><strong>{w.thuis}</strong></td>
+                    <td>
+                      <span
+                        class={`uitslag-pill ${w.gespeeld ? "is-gespeeld" : "is-open"}`}
+                      >
+                        {w.uitslag}
+                      </span>
+                    </td>
+                    <td><strong>{w.uit}</strong></td>
                   </tr>
                 ))}
               </tbody>
@@ -823,4 +1103,132 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
       </div>
     </div>
   </section>
+
+  <script
+    is:inline
+    define:vars={{
+      clubNaam,
+      clubAdres,
+      clubLat,
+      clubLng,
+      heeftLocatieData,
+    }}
+  >
+    (function () {
+      if (!heeftLocatieData) return;
+
+      const mapContainer = document.getElementById("club-map");
+      const statusEl = document.querySelector("[data-map-status]");
+      if (!mapContainer) return;
+
+      function setStatus(msg, hideAfterMs = 0) {
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.style.display = msg ? "block" : "none";
+        if (hideAfterMs > 0) {
+          setTimeout(() => {
+            if (statusEl) statusEl.style.display = "none";
+          }, hideAfterMs);
+        }
+      }
+
+      function renderLeafletMap(lat, lng, labelText) {
+        if (!window.L) {
+          setStatus("Kaartbibliotheek kon niet geladen worden.");
+          return;
+        }
+
+        const map = window.L.map(mapContainer, {
+          center: [lat, lng],
+          zoom: 15,
+          scrollWheelZoom: false,
+        });
+
+        window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          attribution: "&copy; OpenStreetMap",
+          maxZoom: 19,
+        }).addTo(map);
+
+        const safeName = String(clubNaam || "Club")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        const safeSub = String(labelText || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+
+        window.L.marker([lat, lng])
+          .addTo(map)
+          .bindPopup(`<strong>${safeName}</strong>${safeSub ? `<br/><span>${safeSub}</span>` : ""}`)
+          .openPopup();
+
+        setStatus("", 0);
+        setTimeout(() => map.invalidateSize(), 150);
+      }
+
+      async function geocodeAdres(adresText) {
+        const query = encodeURIComponent(`${adresText}, België`);
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${query}`;
+        const res = await fetch(url, {
+          headers: { Accept: "application/json" },
+        });
+        if (!res.ok) throw new Error("Geocode mislukt");
+        const results = await res.json();
+        if (Array.isArray(results) && results.length > 0) {
+          const lat = parseFloat(results[0].lat);
+          const lng = parseFloat(results[0].lon);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            return { lat, lng };
+          }
+        }
+        return null;
+      }
+
+      function loadLeafletAndInit() {
+        if (window.L) {
+          initMap();
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+        script.crossOrigin = "";
+        script.onload = initMap;
+        script.onerror = () => setStatus("Kaart kon niet geladen worden.");
+        document.head.appendChild(script);
+      }
+
+      async function initMap() {
+        if (
+          typeof clubLat === "number" &&
+          typeof clubLng === "number" &&
+          Number.isFinite(clubLat) &&
+          Number.isFinite(clubLng)
+        ) {
+          renderLeafletMap(clubLat, clubLng, clubAdres);
+          return;
+        }
+
+        if (clubAdres && String(clubAdres).trim()) {
+          setStatus("Adres opzoeken op kaart...");
+          try {
+            const coords = await geocodeAdres(String(clubAdres).trim());
+            if (coords) {
+              renderLeafletMap(coords.lat, coords.lng, clubAdres);
+            } else {
+              setStatus("Adres niet gevonden op kaart. Gebruik 'Route via Google Maps'.");
+            }
+          } catch {
+            setStatus("Kaart tijdelijk niet beschikbaar. Gebruik 'Route via Google Maps'.");
+          }
+        }
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", loadLeafletAndInit);
+      } else {
+        loadLeafletAndInit();
+      }
+    })();
+  </script>
 </BaseLayout>
