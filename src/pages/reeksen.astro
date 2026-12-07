@@ -48,7 +48,7 @@ let foutmelding = "";
 try {
   const data = await loadVoetbalscoresData();
   if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
-    actueleReeksen = data.reeksen;
+    actueleReeksen = data.reeksen.filter(Boolean);
   }
   allePloegen = Array.isArray(data?.ploegen) ? data.ploegen : [];
   alleWedstrijden = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
@@ -59,14 +59,35 @@ try {
     "De gegevens uit het spreadsheet konden niet worden geladen. Controleer de verbinding of probeer later opnieuw.";
 }
 
+if (actueleReeksen.length === 0) {
+  actueleReeksen = [...REEKSEN];
+}
+
 const queryReeksParam = Astro.url.searchParams.get("reeks") || "";
 const gekozenReeks = normalizeReeksName(queryReeksParam, actueleReeksen);
 
-const ploegenInReeks = filterByReeks(allePloegen, gekozenReeks, "ploegen");
-const wedstrijdenInReeks = filterByReeks(alleWedstrijden, gekozenReeks, "wedstrijden");
-const verrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(wedstrijdenInReeks);
-const kaartenInReeks = filterByReeks(alleKaarten, gekozenReeks, "kaarten");
-const topschuttersInReeks = filterByReeks(alleTopschutters, gekozenReeks, "topschutters");
+const ploegenInReeks = Array.isArray(filterByReeks(allePloegen, gekozenReeks, "ploegen"))
+  ? filterByReeks(allePloegen, gekozenReeks, "ploegen")
+  : [];
+
+const wedstrijdenInReeks = Array.isArray(
+  filterByReeks(alleWedstrijden, gekozenReeks, "wedstrijden")
+)
+  ? filterByReeks(alleWedstrijden, gekozenReeks, "wedstrijden")
+  : [];
+
+const verrijkteRaw = verrijkWedstrijdenMetSpeeldag(wedstrijdenInReeks);
+const verrijkteWedstrijden = Array.isArray(verrijkteRaw) ? verrijkteRaw : [];
+
+const kaartenInReeks = Array.isArray(filterByReeks(alleKaarten, gekozenReeks, "kaarten"))
+  ? filterByReeks(alleKaarten, gekozenReeks, "kaarten")
+  : [];
+
+const topschuttersInReeks = Array.isArray(
+  filterByReeks(alleTopschutters, gekozenReeks, "topschutters")
+)
+  ? filterByReeks(alleTopschutters, gekozenReeks, "topschutters")
+  : [];
 
 const gesorteerdeTopschutters = [...topschuttersInReeks].sort(
   (a, b) =>
@@ -269,10 +290,10 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       {foutmelding && <div class="error-alert">{foutmelding}</div>}
 
       <div id="panel-klassement" class="tab-panel active" role="tabpanel">
-        <StandenTabel ploegen={ploegenInReeks} wedstrijden={verrijkteWedstrijden} />
+        <StandenTabel ploegen={ploegenInReeks} wedstrijden={wedstrijdenInReeks} />
         <KlassementMetPeriodes
           ploegen={ploegenInReeks}
-          wedstrijden={verrijkteWedstrijden}
+          wedstrijden={wedstrijdenInReeks}
         />
       </div>
 
