@@ -24,6 +24,15 @@ function slugifyReeks(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function slugifyPloeg(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 function normalizeTeamName(naam: string): string {
   return String(naam || "").replace(/\s+/g, " ").trim();
 }
@@ -331,6 +340,37 @@ const ploegenOptiesKaarten = Array.from(uniekePloegenMap.values()).sort((a, b) =
   a.localeCompare(b, "nl")
 );
 
+const kaartenPerPloegGroepen = ploegenOptiesKaarten.map((ploeg) => {
+  const targetLower = ploeg.toLowerCase();
+  const spelers = kaartenInReeks
+    .filter(
+      (k) =>
+        normalizeTeamName(pickField(k, ["ploeg", "team", "club", "vereniging"], "")).toLowerCase() ===
+        targetLower
+    )
+    .map((k) => ({
+      speler: pickField(k, ["speler", "naam", "player"], "—"),
+      geel: toNumber(pickField(k, ["geel", "gele kaarten", "yellow"], "0")),
+      rood: toNumber(pickField(k, ["rood", "rode kaarten", "red"], "0")),
+    }))
+    .sort((a, b) => {
+      if (b.rood !== a.rood) return b.rood - a.rood;
+      if (b.geel !== a.geel) return b.geel - a.geel;
+      return a.speler.localeCompare(b.speler, "nl");
+    });
+
+  const totaalGeel = spelers.reduce((sum, s) => sum + s.geel, 0);
+  const totaalRood = spelers.reduce((sum, s) => sum + s.rood, 0);
+
+  return {
+    ploeg,
+    slug: slugifyPloeg(ploeg),
+    spelers,
+    totaalGeel,
+    totaalRood,
+  };
+});
+
 const gesorteerdeTopschutters = [...topschuttersInReeks].sort(
   (a, b) =>
     toNumber(pickField(b, ["goals", "doelpunten", "treffers", "aantal"], "0")) -
@@ -495,9 +535,14 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
     }
 
     .kaarten-ploeg-panel {
+      display: none;
       margin-top: 0.85rem;
       padding-top: 0.85rem;
       border-top: 1px solid var(--border, #243044);
+    }
+
+    .kaarten-ploeg-panel.is-open {
+      display: block;
     }
 
     .kaarten-ploeg-topbar {
@@ -640,19 +685,64 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
               <span>Kies een ploeg:</span>
               <select class="ploeg-filter-select" data-kaarten-ploeg-select>
                 <option value="">Kies een ploeg...</option>
-                {ploegenOptiesKaarten.map((ploeg) => (
-                  <option value={ploeg}>{ploeg}</option>
+                {kaartenPerPloegGroepen.map((groep) => (
+                  <option value={groep.slug}>{groep.ploeg}</option>
                 ))}
               </select>
             </label>
           </div>
 
-          <div
-            class="kaarten-ploeg-panel"
-            data-kaarten-ploeg-resultaat
-            hidden
-            style="display: none;"
-          ></div>
+          <div data-kaarten-ploeg-lijsten>
+            {kaartenPerPloegGroepen.map((groep) => (
+              <div
+                class="kaarten-ploeg-panel"
+                data-team-kaarten-box={groep.slug}
+                hidden
+              >
+                <div class="kaarten-ploeg-topbar">
+                  <div class="kaarten-ploeg-badges">
+                    <strong>{groep.ploeg}</strong>
+                    <span class="kaart-pill is-geel">🟨 Geel: {groep.totaalGeel}</span>
+                    <span class="kaart-pill is-rood">🟥 Rood: {groep.totaalRood}</span>
+                  </div>
+                  {groep.slug && (
+                    <a href={`/clubs/${encodeURIComponent(groep.slug)}`} class="clubfiche-chip">
+                      Clubfiche openen →
+                    </a>
+                  )}
+                </div>
+
+                {groep.spelers.length > 0 ? (
+                  <div style="overflow-x: auto;">
+                    <table class="extra-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Speler</th>
+                          <th>Geel</th>
+                          <th>Rood</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {groep.spelers.map((s, idx) => (
+                          <tr>
+                            <td>{idx + 1}</td>
+                            <td><strong>{s.speler}</strong></td>
+                            <td>{s.geel}</td>
+                            <td>{s.rood}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p class="empty-state">
+                    Nog geen kaarten geregistreerd voor {groep.ploeg}.
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -738,7 +828,6 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       gekozenReeks,
       actueleReeksen,
       sheetUrls: SHEET_URLS,
-      initiëleKaarten: gesorteerdeKaarten,
     }}
   >
     (function () {
@@ -764,6 +853,55 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
       }
+
+      function toonGekozenPloegKaarten(gekozenSlug) {
+        const cleanSlug = slugifyClient(gekozenSlug);
+        const alleBoxen = Array.from(document.querySelectorAll("[data-team-kaarten-box]"));
+
+        alleBoxen.forEach((box) => {
+          const isMatch = Boolean(cleanSlug) && box.getAttribute("data-team-kaarten-box") === cleanSlug;
+          box.classList.toggle("is-open", isMatch);
+          if (isMatch) {
+            box.hidden = false;
+            box.removeAttribute("hidden");
+          } else {
+            box.hidden = true;
+            box.setAttribute("hidden", "");
+          }
+        });
+      }
+
+      function bindKaartenDropdown() {
+        const select = document.querySelector("[data-kaarten-ploeg-select]");
+        if (!select) return;
+
+        const handleChange = () => {
+          toonGekozenPloegKaarten(select.value);
+        };
+
+        select.removeEventListener("change", handleChange);
+        select.addEventListener("change", handleChange);
+        select.removeEventListener("input", handleChange);
+        select.addEventListener("input", handleChange);
+
+        toonGekozenPloegKaarten(select.value);
+      }
+
+      document.addEventListener("change", (event) => {
+        if (event.target && event.target.matches("[data-kaarten-ploeg-select]")) {
+          toonGekozenPloegKaarten(event.target.value);
+        }
+      });
+
+      document.addEventListener("input", (event) => {
+        if (event.target && event.target.matches("[data-kaarten-ploeg-select]")) {
+          toonGekozenPloegKaarten(event.target.value);
+        }
+      });
+
+      document.addEventListener("DOMContentLoaded", bindKaartenDropdown);
+      document.addEventListener("astro:page-load", bindKaartenDropdown);
+      bindKaartenDropdown();
 
       function parseCsvClient(csvText) {
         const rows = [];
@@ -892,130 +1030,115 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
         return filtered;
       }
 
-      let actueleKaarten = Array.isArray(initiëleKaarten) ? initiëleKaarten : [];
+      function rebuildPloegKaartenUI(ploegenRows, kaartenRows) {
+        const select = document.querySelector("[data-kaarten-ploeg-select]");
+        const lijstenContainer = document.querySelector("[data-kaarten-ploeg-lijsten]");
+        if (!select || !lijstenContainer) return;
 
-      function setPaneelZichtbaar(paneel, zichtbaar) {
-        if (!paneel) return;
-        if (zichtbaar) {
-          paneel.hidden = false;
-          paneel.removeAttribute("hidden");
-          paneel.style.display = "block";
-        } else {
-          paneel.innerHTML = "";
-          paneel.hidden = true;
-          paneel.setAttribute("hidden", "");
-          paneel.style.display = "none";
+        const huidigeKeuze = select.value;
+        const uniekeMap = new Map();
+        for (const rauw of [
+          ...ploegenRows.map((p) => pickFieldClient(p, ["ploeg", "team", "naam"], "")),
+          ...kaartenRows.map((k) =>
+            pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "")
+          ),
+        ]) {
+          const schoon = normalizeTeamClient(rauw);
+          if (schoon && !uniekeMap.has(schoon.toLowerCase())) {
+            uniekeMap.set(schoon.toLowerCase(), schoon);
+          }
         }
+
+        const ploegen = Array.from(uniekeMap.values()).sort((a, b) => a.localeCompare(b, "nl"));
+
+        const groepen = ploegen.map((ploeg) => {
+          const targetLower = ploeg.toLowerCase();
+          const spelers = kaartenRows
+            .filter(
+              (k) =>
+                normalizeTeamClient(
+                  pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "")
+                ).toLowerCase() === targetLower
+            )
+            .map((k) => ({
+              speler: pickFieldClient(k, ["speler", "naam", "player"], "—"),
+              geel: toNumberClient(pickFieldClient(k, ["geel", "gele kaarten", "yellow"], "0")),
+              rood: toNumberClient(pickFieldClient(k, ["rood", "rode kaarten", "red"], "0")),
+            }))
+            .sort((a, b) => {
+              if (b.rood !== a.rood) return b.rood - a.rood;
+              if (b.geel !== a.geel) return b.geel - a.geel;
+              return a.speler.localeCompare(b.speler, "nl");
+            });
+
+          return {
+            ploeg,
+            slug: slugifyClient(ploeg),
+            spelers,
+            totaalGeel: spelers.reduce((sum, s) => sum + s.geel, 0),
+            totaalRood: spelers.reduce((sum, s) => sum + s.rood, 0),
+          };
+        });
+
+        select.innerHTML =
+          `<option value="">Kies een ploeg...</option>` +
+          groepen
+            .map((g) => `<option value="${escapeHtml(g.slug)}">${escapeHtml(g.ploeg)}</option>`)
+            .join("");
+
+        lijstenContainer.innerHTML = groepen
+          .map((g) => {
+            const tabelHtml =
+              g.spelers.length > 0
+                ? `<div style="overflow-x: auto;">
+                    <table class="extra-table">
+                      <thead>
+                        <tr>
+                          <th>#</th>
+                          <th>Speler</th>
+                          <th>Geel</th>
+                          <th>Rood</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${g.spelers
+                          .map(
+                            (s, idx) => `<tr>
+                              <td>${idx + 1}</td>
+                              <td><strong>${escapeHtml(s.speler)}</strong></td>
+                              <td>${s.geel}</td>
+                              <td>${s.rood}</td>
+                            </tr>`
+                          )
+                          .join("")}
+                      </tbody>
+                    </table>
+                  </div>`
+                : `<p class="empty-state">Nog geen kaarten geregistreerd voor ${escapeHtml(g.ploeg)}.</p>`;
+
+            return `<div class="kaarten-ploeg-panel" data-team-kaarten-box="${escapeHtml(g.slug)}" hidden>
+              <div class="kaarten-ploeg-topbar">
+                <div class="kaarten-ploeg-badges">
+                  <strong>${escapeHtml(g.ploeg)}</strong>
+                  <span class="kaart-pill is-geel">🟨 Geel: ${g.totaalGeel}</span>
+                  <span class="kaart-pill is-rood">🟥 Rood: ${g.totaalRood}</span>
+                </div>
+                ${
+                  g.slug
+                    ? `<a href="/clubs/${encodeURIComponent(g.slug)}" class="clubfiche-chip">Clubfiche openen →</a>`
+                    : ""
+                }
+              </div>
+              ${tabelHtml}
+            </div>`;
+          })
+          .join("");
+
+        if (huidigeKeuze && groepen.some((g) => g.slug === huidigeKeuze)) {
+          select.value = huidigeKeuze;
+        }
+        bindKaartenDropdown();
       }
-
-      function openPloegKaartenPaneel(selectElement) {
-        const ploegSelect =
-          selectElement || document.querySelector("[data-kaarten-ploeg-select]");
-        const ploegResultaat = document.querySelector("[data-kaarten-ploeg-resultaat]");
-        if (!ploegSelect || !ploegResultaat) return;
-
-        const gekozenPloeg = normalizeTeamClient(ploegSelect.value);
-        if (!gekozenPloeg) {
-          setPaneelZichtbaar(ploegResultaat, false);
-          return;
-        }
-
-        const targetLower = gekozenPloeg.toLowerCase();
-        const matches = actueleKaarten
-          .filter(
-            (k) =>
-              normalizeTeamClient(
-                pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "")
-              ).toLowerCase() === targetLower
-          )
-          .sort((a, b) => {
-            const roodDiff =
-              toNumberClient(pickFieldClient(b, ["rood", "rode kaarten", "red"], "0")) -
-              toNumberClient(pickFieldClient(a, ["rood", "rode kaarten", "red"], "0"));
-            if (roodDiff !== 0) return roodDiff;
-            const geelDiff =
-              toNumberClient(pickFieldClient(b, ["geel", "gele kaarten", "yellow"], "0")) -
-              toNumberClient(pickFieldClient(a, ["geel", "gele kaarten", "yellow"], "0"));
-            if (geelDiff !== 0) return geelDiff;
-            return pickFieldClient(a, ["speler", "naam", "player"], "").localeCompare(
-              pickFieldClient(b, ["speler", "naam", "player"], ""),
-              "nl"
-            );
-          });
-
-        let totaalGeel = 0;
-        let totaalRood = 0;
-        for (const m of matches) {
-          totaalGeel += toNumberClient(pickFieldClient(m, ["geel", "gele kaarten", "yellow"], "0"));
-          totaalRood += toNumberClient(pickFieldClient(m, ["rood", "rode kaarten", "red"], "0"));
-        }
-
-        const slug = slugifyClient(gekozenPloeg);
-        const spelersHtml =
-          matches.length > 0
-            ? `<div style="overflow-x: auto;">
-                <table class="extra-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Speler</th>
-                      <th>Geel</th>
-                      <th>Rood</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    ${matches
-                      .map((m, idx) => {
-                        const speler = pickFieldClient(m, ["speler", "naam", "player"], "—");
-                        const geel = toNumberClient(
-                          pickFieldClient(m, ["geel", "gele kaarten", "yellow"], "0")
-                        );
-                        const rood = toNumberClient(
-                          pickFieldClient(m, ["rood", "rode kaarten", "red"], "0")
-                        );
-                        return `<tr>
-                          <td>${idx + 1}</td>
-                          <td><strong>${escapeHtml(speler)}</strong></td>
-                          <td>${geel}</td>
-                          <td>${rood}</td>
-                        </tr>`;
-                      })
-                      .join("")}
-                  </tbody>
-                </table>
-              </div>`
-            : `<p class="empty-state">Nog geen kaarten geregistreerd voor ${escapeHtml(gekozenPloeg)}.</p>`;
-
-        ploegResultaat.innerHTML =
-          `<div class="kaarten-ploeg-topbar">
-            <div class="kaarten-ploeg-badges">
-              <strong>${escapeHtml(gekozenPloeg)}</strong>
-              <span class="kaart-pill is-geel">🟨 Geel: ${totaalGeel}</span>
-              <span class="kaart-pill is-rood">🟥 Rood: ${totaalRood}</span>
-            </div>
-            ${
-              slug
-                ? `<a href="/clubs/${encodeURIComponent(slug)}" class="clubfiche-chip">Clubfiche openen →</a>`
-                : ""
-            }
-          </div>` + spelersHtml;
-
-        setPaneelZichtbaar(ploegResultaat, true);
-      }
-
-      document.addEventListener("change", (event) => {
-        const target = event.target;
-        if (target && target.matches("[data-kaarten-ploeg-select]")) {
-          openPloegKaartenPaneel(target);
-        }
-      });
-
-      document.addEventListener("input", (event) => {
-        const target = event.target;
-        if (target && target.matches("[data-kaarten-ploeg-select]")) {
-          openPloegKaartenPaneel(target);
-        }
-      });
 
       function renderStandenRijen(ploegenRows) {
         return ploegenRows
@@ -1396,31 +1519,8 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
             standenBody.innerHTML = renderStandenRijen(ploegenRows);
           }
 
-          actueleKaarten = filterRowsClient(parseCsvClient(kaartenCsv), doelReeks, "kaarten");
-          const ploegSelect = document.querySelector("[data-kaarten-ploeg-select]");
-          if (ploegSelect) {
-            const uniekeMap = new Map();
-            for (const rauw of [
-              ...ploegenRows.map((p) => pickFieldClient(p, ["ploeg", "team", "naam"], "")),
-              ...actueleKaarten.map((k) =>
-                pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "")
-              ),
-            ]) {
-              const schoon = normalizeTeamClient(rauw);
-              if (schoon && !uniekeMap.has(schoon.toLowerCase())) {
-                uniekeMap.set(schoon.toLowerCase(), schoon);
-              }
-            }
-            const gesorteerdePloegen = Array.from(uniekeMap.values()).sort((a, b) =>
-              a.localeCompare(b, "nl")
-            );
-            ploegSelect.innerHTML =
-              `<option value="">Kies een ploeg...</option>` +
-              gesorteerdePloegen
-                .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
-                .join("");
-          }
-          openPloegKaartenPaneel(ploegSelect);
+          const actueleKaarten = filterRowsClient(parseCsvClient(kaartenCsv), doelReeks, "kaarten");
+          rebuildPloegKaartenUI(ploegenRows, actueleKaarten);
 
           const kaartenTabBody = document.querySelector("[data-kaarten-tab-body]");
           if (kaartenTabBody) {
