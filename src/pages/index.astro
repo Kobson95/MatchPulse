@@ -1,6 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { REEKSEN, loadMatchPulseData, pickField } from "../lib/sheets";
+import { REEKSEN, loadVoetbalscoresData, pickField } from "../lib/sheets";
 
 function slugify(naam: string): string {
   return String(naam || "")
@@ -32,7 +32,7 @@ let recenteUitslagen: {
 }[] = [];
 
 try {
-  const data = await loadMatchPulseData();
+  const data = await loadVoetbalscoresData();
   if (data && data.homepageTeksten) {
     sheetTeksten = data.homepageTeksten;
   }
@@ -164,7 +164,7 @@ const teksten = {
 ---
 
 <BaseLayout
-  title="MatchPulse — Antwerpse Provinciale Reeksen"
+  title="Voetbalscores — Antwerpse Provinciale Reeksen"
   reeksen={actueleReeksen}
   activePage="home"
 >
@@ -769,10 +769,10 @@ const teksten = {
     </section>
   )}
 
-  <section id="over-matchpulse" class="section-block">
+  <section id="over-voetbalscores" class="section-block">
     <div class="container">
       <div class="section-header-inline">
-        <h2>Waarom MatchPulse</h2>
+        <h2>Waarom Voetbalscores</h2>
         <span>Snel, overzichtelijk en zonder rommel</span>
       </div>
 
@@ -806,18 +806,18 @@ const teksten = {
 
   <footer>
     <div class="container footer-inner">
-      <span>MatchPulse • Provinciaal voetbal Antwerpen</span>
+      <span>Voetbalscores • Provinciaal voetbal Antwerpen</span>
       <div class="footer-links">
         <a href="/" class="nav-pill-link">Home</a>
         <a href="/alle-reeksen" class="nav-pill-link">Alle reeksen</a>
-        <a href="#over-matchpulse" class="nav-pill-link">Basisinfo</a>
+        <a href="#over-voetbalscores" class="nav-pill-link">Basisinfo</a>
       </div>
     </div>
   </footer>
 
   <script is:inline define:vars={{ zoekClubs, actueleReeksen }}>
     (function () {
-      const STORAGE_KEY = "matchpulse_last_reeks";
+      const STORAGE_KEY = "voetbalscores_last_reeks";
       const form = document.getElementById("reeks-form");
       const select = document.getElementById("home-reeks-select");
 
