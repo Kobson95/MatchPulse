@@ -415,6 +415,11 @@ const kaartenPerPloegGroepen = ploegenOptiesKaarten.map((ploeg) => {
       speler: pickField(k, ["speler", "naam", "player"], "—"),
       geel: toNumber(pickField(k, ["geel", "gele kaarten", "yellow"], "0")),
       rood: toNumber(pickField(k, ["rood", "rode kaarten", "red"], "0")),
+      laatsteGeel: pickField(
+        k,
+        ["laatste gele kaart", "laatste geel", "datum laatste gele kaart", "datum geel"],
+        ""
+      ).trim(),
     }))
     .sort((a, b) => {
       if (b.rood !== a.rood) return b.rood - a.rood;
@@ -675,6 +680,26 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       font-weight: 800;
     }
 
+    .laatste-geel-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.22rem 0.58rem;
+      border-radius: 7px;
+      background: rgba(254, 249, 195, 0.14);
+      color: #fef08a;
+      border: 1px solid rgba(253, 224, 71, 0.32);
+      font-size: 0.78rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .laatste-geel-leeg {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
     .clubfiche-chip {
       display: inline-flex;
       align-items: center;
@@ -817,6 +842,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                           <th>Speler</th>
                           <th>Geel</th>
                           <th>Rood</th>
+                          <th>Laatste geel</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -828,6 +854,13 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                             </td>
                             <td>
                               <span class="kaart-cel-rood">{s.rood}</span>
+                            </td>
+                            <td>
+                              {s.laatsteGeel ? (
+                                <span class="laatste-geel-badge">🟨 {s.laatsteGeel}</span>
+                              ) : (
+                                <span class="laatste-geel-leeg">—</span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -896,18 +929,41 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                     <th>Ploeg</th>
                     <th>Geel</th>
                     <th>Rood</th>
+                    <th>Laatste geel</th>
                   </tr>
                 </thead>
                 <tbody data-kaarten-tab-body>
-                  {gesorteerdeKaarten.map((rij, index) => (
-                    <tr>
-                      <td>{index + 1}</td>
-                      <td><strong>{pickField(rij, ["speler", "naam", "player"], "—")}</strong></td>
-                      <td>{pickField(rij, ["ploeg", "team", "club", "vereniging"], "—")}</td>
-                      <td>{pickField(rij, ["geel", "gele kaarten", "yellow"], "0")}</td>
-                      <td>{pickField(rij, ["rood", "rode kaarten", "red"], "0")}</td>
-                    </tr>
-                  ))}
+                  {gesorteerdeKaarten.map((rij, index) => {
+                    const laatsteGeel = pickField(
+                      rij,
+                      ["laatste gele kaart", "laatste geel", "datum laatste gele kaart", "datum geel"],
+                      ""
+                    ).trim();
+                    return (
+                      <tr>
+                        <td>{index + 1}</td>
+                        <td><strong>{pickField(rij, ["speler", "naam", "player"], "—")}</strong></td>
+                        <td>{pickField(rij, ["ploeg", "team", "club", "vereniging"], "—")}</td>
+                        <td>
+                          <span class="kaart-cel-geel">
+                            {pickField(rij, ["geel", "gele kaarten", "yellow"], "0")}
+                          </span>
+                        </td>
+                        <td>
+                          <span class="kaart-cel-rood">
+                            {pickField(rij, ["rood", "rode kaarten", "red"], "0")}
+                          </span>
+                        </td>
+                        <td>
+                          {laatsteGeel ? (
+                            <span class="laatste-geel-badge">🟨 {laatsteGeel}</span>
+                          ) : (
+                            <span class="laatste-geel-leeg">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -959,6 +1015,13 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
 
       function renderRoodBadgeHtml(aantal) {
         return `<span class="kaart-cel-rood">${aantal}</span>`;
+      }
+
+      function renderLaatsteGeelHtml(datum) {
+        const clean = String(datum ?? "").trim();
+        return clean
+          ? `<span class="laatste-geel-badge">🟨 ${escapeHtml(clean)}</span>`
+          : `<span class="laatste-geel-leeg">—</span>`;
       }
 
       function toonGekozenPloegKaarten(gekozenSlug) {
@@ -1171,6 +1234,11 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
               speler: pickFieldClient(k, ["speler", "naam", "player"], "—"),
               geel: toNumberClient(pickFieldClient(k, ["geel", "gele kaarten", "yellow"], "0")),
               rood: toNumberClient(pickFieldClient(k, ["rood", "rode kaarten", "red"], "0")),
+              laatsteGeel: pickFieldClient(
+                k,
+                ["laatste gele kaart", "laatste geel", "datum laatste gele kaart", "datum geel"],
+                ""
+              ).trim(),
             }))
             .sort((a, b) => {
               if (b.rood !== a.rood) return b.rood - a.rood;
@@ -1204,6 +1272,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                           <th>Speler</th>
                           <th>Geel</th>
                           <th>Rood</th>
+                          <th>Laatste geel</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1213,6 +1282,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                               <td><strong>${escapeHtml(s.speler)}</strong></td>
                               <td>${renderGeelBadgeHtml(s.geel)}</td>
                               <td>${renderRoodBadgeHtml(s.rood)}</td>
+                              <td>${renderLaatsteGeelHtml(s.laatsteGeel)}</td>
                             </tr>`
                           )
                           .join("")}
@@ -1708,17 +1778,25 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
             kaartenTabBody.innerHTML =
               gesorteerd.length > 0
                 ? gesorteerd
-                    .map(
-                      (rij, idx) => `<tr>
+                    .map((rij, idx) => {
+                      const geelVal = pickFieldClient(rij, ["geel", "gele kaarten", "yellow"], "0");
+                      const roodVal = pickFieldClient(rij, ["rood", "rode kaarten", "red"], "0");
+                      const laatsteGeel = pickFieldClient(
+                        rij,
+                        ["laatste gele kaart", "laatste geel", "datum laatste gele kaart", "datum geel"],
+                        ""
+                      ).trim();
+                      return `<tr>
                         <td>${idx + 1}</td>
                         <td><strong>${escapeHtml(pickFieldClient(rij, ["speler", "naam", "player"], "—"))}</strong></td>
                         <td>${escapeHtml(pickFieldClient(rij, ["ploeg", "team", "club", "vereniging"], "—"))}</td>
-                        <td>${escapeHtml(pickFieldClient(rij, ["geel", "gele kaarten", "yellow"], "0"))}</td>
-                        <td>${escapeHtml(pickFieldClient(rij, ["rood", "rode kaarten", "red"], "0"))}</td>
-                      </tr>`
-                    )
+                        <td>${renderGeelBadgeHtml(escapeHtml(geelVal))}</td>
+                        <td>${renderRoodBadgeHtml(escapeHtml(roodVal))}</td>
+                        <td>${renderLaatsteGeelHtml(laatsteGeel)}</td>
+                      </tr>`;
+                    })
                     .join("")
-                : `<tr><td colspan="5" class="empty-state">Nog geen kaarten geregistreerd voor deze reeks.</td></tr>`;
+                : `<tr><td colspan="6" class="empty-state">Nog geen kaarten geregistreerd voor deze reeks.</td></tr>`;
           }
 
           const topschuttersRows = [...filterRowsClient(parseCsvClient(topschuttersCsv), doelReeks, "topschutters")].sort(
