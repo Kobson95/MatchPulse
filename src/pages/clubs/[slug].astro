@@ -776,17 +776,10 @@ const heeftLocatieData =
       font-weight: 800;
     }
 
-    .club-laatste-geel {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.28rem;
-      padding: 0.22rem 0.56rem;
-      border-radius: 7px;
-      background: rgba(254, 249, 195, 0.14);
-      color: #fef08a;
-      border: 1px solid rgba(253, 224, 71, 0.32);
-      font-size: 0.78rem;
-      font-weight: 700;
+    .club-datum-neutraal {
+      color: var(--text-muted);
+      font-size: 0.84rem;
+      font-weight: 500;
       white-space: nowrap;
     }
 
@@ -1072,11 +1065,7 @@ const heeftLocatieData =
                         <span class="club-kaart-rood">{k.rood}</span>
                       </td>
                       <td>
-                        {k.laatsteGeel ? (
-                          <span class="club-laatste-geel">🟨 {k.laatsteGeel}</span>
-                        ) : (
-                          <span class="muted-note">—</span>
-                        )}
+                        <span class="club-datum-neutraal">{k.laatsteGeel || "—"}</span>
                       </td>
                     </tr>
                   ))}
