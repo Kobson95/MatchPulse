@@ -1,5 +1,4 @@
 ---
-
 import BaseLayout from "../layouts/BaseLayout.astro";
 import StandenTabel, {
   type PloegRij,
@@ -9,12 +8,12 @@ import KlassementMetPeriodes from "../components/KlassementMetPeriodes.astro";
 import WedstrijdenOverzicht from "../components/WedstrijdenOverzicht.astro";
 import {
   ALLE_13_REEKSEN,
-  maakReeksUrl,
   slugifyReeks,
   vindJuisteReeks,
 } from "../lib/reeks-routing";
 import {
   REEKSEN,
+  STANDAARD_REEKS,
   SHEET_URLS,
   filterByReeks,
   loadVoetbalscoresData,
@@ -318,8 +317,13 @@ function bouwPeriodesVolgensSpeeldagen(
   });
 }
 
-let actueleReeksen: string[] =
-  REEKSEN && REEKSEN.length >= 13 ? [...REEKSEN] : [...ALLE_13_REEKSEN];
+let actueleReeksen: string[] = Array.from(
+  new Set(
+    [...(Array.isArray(REEKSEN) ? REEKSEN : []), ...ALLE_13_REEKSEN]
+      .map((r) => String(r || "").trim())
+      .filter(Boolean)
+  )
+);
 let allePloegen: Record<string, string>[] = [];
 let alleWedstrijden: Record<string, string>[] = [];
 let alleKaarten: Record<string, string>[] = [];
@@ -329,10 +333,9 @@ let foutmelding = "";
 try {
   const data = await loadVoetbalscoresData();
   if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
-    const gecombineerd = Array.from(
+    actueleReeksen = Array.from(
       new Set([...data.reeksen, ...ALLE_13_REEKSEN].map((r) => String(r).trim()).filter(Boolean))
     );
-    actueleReeksen = gecombineerd;
   }
   allePloegen = Array.isArray(data?.ploegen) ? data.ploegen : [];
   alleWedstrijden = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
@@ -343,12 +346,7 @@ try {
     "De gegevens uit het spreadsheet konden niet worden geladen. Controleer de verbinding of probeer later opnieuw.";
 }
 
-const queryReeksParam =
-  Astro.url.searchParams.get("reeks") ||
-  Astro.url.searchParams.get("divisie") ||
-  Astro.url.searchParams.get("competitie") ||
-  "";
-const gekozenReeks = vindJuisteReeks(queryReeksParam, actueleReeksen);
+const gekozenReeks = vindJuisteReeks(STANDAARD_REEKS, actueleReeksen);
 
 const ploegenInReeks = filterByReeks(allePloegen, gekozenReeks, "ploegen");
 const standenInReeks = bouwStanden(ploegenInReeks);
@@ -454,6 +452,14 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
   initialReeks={gekozenReeks}
 >
   <style is:global slot="head">
+    html[data-reeks-syncing="1"] [data-reeksen-data] {
+      opacity: 0;
+    }
+
+    [data-reeksen-data] {
+      transition: opacity 0.14s ease;
+    }
+
     .reeksen-header {
       padding: 1.4rem 0 0.85rem;
     }
@@ -764,7 +770,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
     </div>
   </section>
 
-  <section class="reeksen-content">
+  <section class="reeksen-content" data-reeksen-data>
     <div class="container">
       {foutmelding && <div class="error-alert">{foutmelding}</div>}
 
@@ -956,6 +962,10 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
   >
     (function () {
       const STORAGE_KEY = "voetbalscores_last_reeks";
+
+      function klaarMetSynchroniseren() {
+        document.documentElement.removeAttribute("data-reeks-syncing");
+      }
 
       function slugifyClient(naam) {
         return String(naam || "")
@@ -1694,7 +1704,9 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
             el.textContent = doelReeks;
           });
           document
-            .querySelectorAll("[data-kaarten-reeks-label], [data-kaarten-tab-reeks-label], [data-topschutters-reeks-label]")
+            .querySelectorAll(
+              "[data-kaarten-reeks-label], [data-kaarten-tab-reeks-label], [data-topschutters-reeks-label]"
+            )
             .forEach((el) => {
               el.textContent = doelReeks;
             });
@@ -1790,7 +1802,9 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           }
 
           updatePeriodesClient(ploegenRows, wedstrijdenVerrijkt);
-        } catch {}
+        } finally {
+          klaarMetSynchroniseren();
+        }
       }
 
       syncReeksFromUrl();
