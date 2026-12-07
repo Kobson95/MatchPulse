@@ -102,9 +102,9 @@ const kaartenPerPloegGroepen: {
 >
   <style is:global slot="head">
     .reeksen-header {
-      padding-top: 1.5rem;
-      padding-bottom: 0.85rem;
-      scroll-margin-top: 88px;
+      padding-top: 1.25rem;
+      padding-bottom: 0.65rem;
+      scroll-margin-top: 84px;
     }
 
     .reeksen-loading-banner {
@@ -114,9 +114,9 @@ const kaartenPerPloegGroepen: {
       padding: 0.75rem 1rem;
       margin-bottom: 1rem;
       border-radius: 12px;
-      background: var(--bg-card, #111827);
-      border: 1px solid var(--border, #1e293b);
-      color: var(--text-muted, #94a3b8);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
       font-size: 0.88rem;
       font-weight: 600;
     }
@@ -135,10 +135,10 @@ const kaartenPerPloegGroepen: {
     }
 
     .reeksen-banner {
-      background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
-      border: 1px solid var(--border, #1e293b);
+      background: linear-gradient(155deg, rgba(20, 29, 48, 0.96), rgba(13, 20, 36, 0.96));
+      border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 1.3rem 1.45rem;
+      padding: 1.35rem 1.5rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -151,39 +151,39 @@ const kaartenPerPloegGroepen: {
       font-size: 0.75rem;
       font-weight: 700;
       color: #86efac;
-      background: var(--accent-soft, rgba(34, 197, 94, 0.14));
-      padding: 0.22rem 0.66rem;
+      background: var(--accent-soft);
+      padding: 0.24rem 0.68rem;
       border-radius: 999px;
-      margin-bottom: 0.45rem;
+      margin-bottom: 0.5rem;
     }
 
     .reeksen-banner h1 {
-      font-size: clamp(1.45rem, 3.6vw, 2rem);
+      font-size: clamp(1.5rem, 3.6vw, 2.05rem);
       line-height: 1.15;
       letter-spacing: -0.02em;
-      margin: 0 0 0.25rem;
+      margin: 0 0 0.3rem;
     }
 
     .reeksen-sub {
-      color: var(--text-muted, #94a3b8);
-      font-size: 0.88rem;
+      color: var(--text-muted);
+      font-size: 0.9rem;
       margin: 0;
     }
 
     .reeksen-tabs {
       display: flex;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.5rem;
       flex-wrap: wrap;
-      margin: 0.9rem 0 1.1rem;
+      margin: 1rem 0 1.1rem;
     }
 
     .tab-btn {
-      padding: 0.48rem 0.9rem;
+      padding: 0.48rem 0.95rem;
       border-radius: 999px;
-      border: 1px solid var(--border, #1e293b);
-      background: var(--bg-card, #111827);
-      color: var(--text-muted, #94a3b8);
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
       font-size: 0.85rem;
       font-weight: 700;
       cursor: pointer;
@@ -192,12 +192,12 @@ const kaartenPerPloegGroepen: {
     }
 
     .tab-btn:hover {
-      color: var(--text, #f8fafc);
+      color: var(--text);
       border-color: rgba(34, 197, 94, 0.45);
     }
 
     .tab-btn.active {
-      background: var(--accent, #22c55e);
+      background: var(--accent);
       color: #052e16;
       border-color: transparent;
     }
@@ -211,7 +211,7 @@ const kaartenPerPloegGroepen: {
     }
 
     .reeksen-content {
-      padding-bottom: 2.3rem;
+      padding-bottom: 2.25rem;
     }
 
     .error-alert {
@@ -225,10 +225,10 @@ const kaartenPerPloegGroepen: {
     }
 
     .extra-card {
-      background: var(--card, var(--bg-card, #111827));
-      border: 1px solid var(--border, #1e293b);
-      border-radius: var(--radius, 14px);
-      padding: 1rem 1.15rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.05rem 1.2rem;
       margin-bottom: 1.35rem;
     }
 
@@ -248,15 +248,15 @@ const kaartenPerPloegGroepen: {
     .ploeg-filter-wrap {
       display: flex;
       align-items: center;
-      gap: 0.45rem;
+      gap: 0.5rem;
       font-size: 0.84rem;
-      color: var(--text-muted, #94a3b8);
+      color: var(--text-muted);
     }
 
     .ploeg-filter-select {
       background: #172033;
-      color: var(--text, #f8fafc);
-      border: 1px solid var(--border, #243044);
+      color: var(--text);
+      border: 1px solid #243044;
       border-radius: 8px;
       padding: 0.42rem 0.75rem;
       font-size: 0.85rem;
@@ -266,14 +266,14 @@ const kaartenPerPloegGroepen: {
 
     .ploeg-filter-select:focus {
       outline: none;
-      border-color: var(--accent, #22c55e);
+      border-color: var(--accent);
     }
 
     .kaarten-ploeg-panel {
       display: none;
       margin-top: 0.85rem;
       padding-top: 0.85rem;
-      border-top: 1px solid var(--border, #243044);
+      border-top: 1px solid #243044;
     }
 
     .kaarten-ploeg-panel.is-open {
@@ -348,7 +348,7 @@ const kaartenPerPloegGroepen: {
     }
 
     .datum-neutraal {
-      color: var(--text-muted, #94a3b8);
+      color: var(--text-muted);
       font-size: 0.84rem;
       font-weight: 500;
       white-space: nowrap;
@@ -360,7 +360,7 @@ const kaartenPerPloegGroepen: {
       gap: 0.3rem;
       padding: 0.3rem 0.7rem;
       border-radius: 8px;
-      background: var(--accent-soft, rgba(34, 197, 94, 0.14));
+      background: var(--accent-soft);
       border: 1px solid rgba(34, 197, 94, 0.35);
       color: #4ade80;
       font-size: 0.8rem;
@@ -383,13 +383,13 @@ const kaartenPerPloegGroepen: {
     .extra-table th,
     .extra-table td {
       padding: 0.58rem 0.65rem;
-      border-bottom: 1px solid var(--border, #1e293b);
+      border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: middle;
     }
 
     .extra-table th {
-      color: var(--text-muted, #94a3b8);
+      color: var(--text-muted);
       font-size: 0.75rem;
       text-transform: uppercase;
       letter-spacing: 0.03em;
@@ -400,7 +400,7 @@ const kaartenPerPloegGroepen: {
     }
 
     .empty-state {
-      color: var(--text-muted, #94a3b8);
+      color: var(--text-muted);
       font-size: 0.88rem;
       padding: 0.5rem 0;
       margin: 0;
@@ -956,6 +956,8 @@ const kaartenPerPloegGroepen: {
           return "";
         }
 
+        const totaal = ploegenRows.length;
+
         return ploegenRows
           .map((rij, idx) => {
             const rang = idx + 1;
@@ -970,27 +972,38 @@ const kaartenPerPloegGroepen: {
             const dt = toNumberClient(pickFieldClient(rij, ["dt", "goals tegen", "doelpunten tegen"], "0"));
             const dsRaw = pickFieldClient(rij, ["ds", "doelsaldo", "saldo"], "");
             const ds = dsRaw !== "" ? toNumberClient(dsRaw) : dv - dt;
+            const dsFormatted = ds > 0 ? `+${ds}` : String(ds);
             const punten = toNumberClient(pickFieldClient(rij, ["punten", "ptn", "pts"], "0"));
             const rangClass = rang === 1 ? "st-rang-pill is-top" : "st-rang-pill";
+            const zoneClass =
+              rang === 1
+                ? "is-leader"
+                : rang >= 2 && rang <= 4
+                  ? "is-top-zone"
+                  : totaal >= 14 && rang >= totaal - 1
+                    ? "is-relegation-zone"
+                    : totaal >= 12 && rang === totaal - 2
+                      ? "is-playout-zone"
+                      : "";
             const slug = slugifyClient(ploeg);
             const clubHtml = slug
               ? `<a href="/clubs/${encodeURIComponent(slug)}" class="st-club-link">${escapeHtml(ploeg)}</a>`
-              : escapeHtml(ploeg);
+              : `<span class="st-club-naam">${escapeHtml(ploeg)}</span>`;
 
             const vormHtml = vormMap
               ? renderVormBadgesClient(vormMap.get(slug) || [])
               : `<span class="st-vorm-leeg">—</span>`;
 
-            return `<tr>
+            return `<tr class="${zoneClass}">
               <td class="st-col-num"><span class="${rangClass}">${rang}</span></td>
-              <td>${clubHtml}</td>
+              <td class="st-col-team">${clubHtml}</td>
               <td class="st-col-num">${g}</td>
-              <td class="st-col-num">${w}</td>
-              <td class="st-col-num">${gl}</td>
-              <td class="st-col-num">${v}</td>
+              <td class="st-col-num st-col-w">${w}</td>
+              <td class="st-col-num st-col-gl">${gl}</td>
+              <td class="st-col-num st-col-v">${v}</td>
               <td class="st-col-num">${dv}</td>
               <td class="st-col-num">${dt}</td>
-              <td class="st-col-num">${ds}</td>
+              <td class="st-col-num st-col-ds ${ds > 0 ? "is-pos" : ds < 0 ? "is-neg" : ""}">${dsFormatted}</td>
               <td class="st-col-vorm" data-vorm-ploeg="${escapeHtml(slug)}">${vormHtml}</td>
               <td class="st-col-ptn"><span class="st-pts-badge">${punten}</span></td>
             </tr>`;
