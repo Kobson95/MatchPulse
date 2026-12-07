@@ -500,10 +500,6 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       border-top: 1px solid var(--border, #243044);
     }
 
-    .kaarten-ploeg-panel[hidden] {
-      display: none;
-    }
-
     .kaarten-ploeg-topbar {
       display: flex;
       align-items: center;
@@ -637,7 +633,6 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           <StandenTabel reeks={gekozenReeks} standen={standenInReeks} />
         </KlassementMetPeriodes>
 
-        <!-- Enkel dropdown-keuzemenu; klapt onmiddellijk open zodra een ploeg gekozen wordt -->
         <div class="extra-card" data-kaarten-onder-stand>
           <div class="extra-card-head">
             <h2>Kaarten per team — <span data-kaarten-reeks-label>{gekozenReeks}</span></h2>
@@ -652,7 +647,12 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
             </label>
           </div>
 
-          <div class="kaarten-ploeg-panel" data-kaarten-ploeg-resultaat hidden></div>
+          <div
+            class="kaarten-ploeg-panel"
+            data-kaarten-ploeg-resultaat
+            hidden
+            style="display: none;"
+          ></div>
         </div>
       </div>
 
@@ -893,16 +893,30 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       }
 
       let actueleKaarten = Array.isArray(initiëleKaarten) ? initiëleKaarten : [];
-      const ploegSelect = document.querySelector("[data-kaarten-ploeg-select]");
-      const ploegResultaat = document.querySelector("[data-kaarten-ploeg-resultaat]");
 
-      function openPloegKaartenPaneel() {
+      function setPaneelZichtbaar(paneel, zichtbaar) {
+        if (!paneel) return;
+        if (zichtbaar) {
+          paneel.hidden = false;
+          paneel.removeAttribute("hidden");
+          paneel.style.display = "block";
+        } else {
+          paneel.innerHTML = "";
+          paneel.hidden = true;
+          paneel.setAttribute("hidden", "");
+          paneel.style.display = "none";
+        }
+      }
+
+      function openPloegKaartenPaneel(selectElement) {
+        const ploegSelect =
+          selectElement || document.querySelector("[data-kaarten-ploeg-select]");
+        const ploegResultaat = document.querySelector("[data-kaarten-ploeg-resultaat]");
         if (!ploegSelect || !ploegResultaat) return;
-        const gekozenPloeg = normalizeTeamClient(ploegSelect.value);
 
+        const gekozenPloeg = normalizeTeamClient(ploegSelect.value);
         if (!gekozenPloeg) {
-          ploegResultaat.innerHTML = "";
-          ploegResultaat.hidden = true;
+          setPaneelZichtbaar(ploegResultaat, false);
           return;
         }
 
@@ -986,13 +1000,22 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
             }
           </div>` + spelersHtml;
 
-        ploegResultaat.hidden = false;
+        setPaneelZichtbaar(ploegResultaat, true);
       }
 
-      if (ploegSelect) {
-        ploegSelect.addEventListener("change", openPloegKaartenPaneel);
-        ploegSelect.addEventListener("input", openPloegKaartenPaneel);
-      }
+      document.addEventListener("change", (event) => {
+        const target = event.target;
+        if (target && target.matches("[data-kaarten-ploeg-select]")) {
+          openPloegKaartenPaneel(target);
+        }
+      });
+
+      document.addEventListener("input", (event) => {
+        const target = event.target;
+        if (target && target.matches("[data-kaarten-ploeg-select]")) {
+          openPloegKaartenPaneel(target);
+        }
+      });
 
       function renderStandenRijen(ploegenRows) {
         return ploegenRows
@@ -1374,6 +1397,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           }
 
           actueleKaarten = filterRowsClient(parseCsvClient(kaartenCsv), doelReeks, "kaarten");
+          const ploegSelect = document.querySelector("[data-kaarten-ploeg-select]");
           if (ploegSelect) {
             const uniekeMap = new Map();
             for (const rauw of [
@@ -1396,7 +1420,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                 .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
                 .join("");
           }
-          openPloegKaartenPaneel();
+          openPloegKaartenPaneel(ploegSelect);
 
           const kaartenTabBody = document.querySelector("[data-kaarten-tab-body]");
           if (kaartenTabBody) {
