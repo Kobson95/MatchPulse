@@ -22,22 +22,25 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
       Algemeen
     </button>
 
-    {veiligePeriodes.map((p) => (
-      <button
-        type="button"
-        class="periode-tab"
-        role="tab"
-        aria-selected="false"
-        data-periode-target={`periode-${p.periode}`}
-      >
-        <span>{p.titel}</span>
-        {p.winnaar && (
-          <span class="tab-winnaar-dot" title={`Winnaar: ${p.winnaar}`}>
-            🏆 {p.winnaar}
-          </span>
-        )}
-      </button>
-    ))}
+    {veiligePeriodes.map((p) => {
+      const toonBekertje = Boolean(p.periodeAfgerond && p.winnaar);
+      return (
+        <button
+          type="button"
+          class="periode-tab"
+          role="tab"
+          aria-selected="false"
+          data-periode-target={`periode-${p.periode}`}
+        >
+          <span>{p.titel}</span>
+          {toonBekertje && (
+            <span class="tab-winnaar-dot" title={`Winnaar: ${p.winnaar}`}>
+              🏆 {p.winnaar}
+            </span>
+          )}
+        </button>
+      );
+    })}
   </div>
 
   <!-- 1. STANDAARD: ALGEMEEN KLASSEMENT (zichtbaar bij openen) -->
@@ -49,6 +52,9 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
   {veiligePeriodes.map((p) => {
     const rijen = Array.isArray(p.klassement) ? p.klassement : [];
     const heeftMatchen = rijen.some((r) => r.gespeeld > 0);
+    const periodeVoltooid = Boolean(p.periodeAfgerond);
+    const winnaarNaam = periodeVoltooid ? p.winnaar : null;
+    const doorschuifNaam = periodeVoltooid ? p.doorgeschovenTicketNaar : null;
 
     return (
       <div
@@ -59,22 +65,22 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
         <article class="periode-card">
           <header class="periode-card-head">
             <div>
-              <h3>{p.titel} — {reeksNaam}</h3>
+              <h3>{p.titel} — <span data-periode-reeks>{reeksNaam}</span></h3>
               <span class="periode-range">{p.rangeLabel}</span>
             </div>
 
-            {p.winnaar ? (
+            {winnaarNaam ? (
               <span class="periode-badge-winnaar">
-                🏆 Periodetitel: {p.winnaar}
+                🏆 Periodetitel: {winnaarNaam}
               </span>
             ) : (
               <span class="periode-badge-pending">Nog bezig</span>
             )}
           </header>
 
-          {p.doorgeschovenTicketNaar && (
+          {doorschuifNaam && (
             <div class="periode-doorschuif">
-              🎟️ Eindrondeticket schuift door naar <strong>{p.doorgeschovenTicketNaar}</strong>
+              🎟️ Eindrondeticket schuift door naar <strong>{doorschuifNaam}</strong>
             </div>
           )}
 
@@ -96,8 +102,10 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
                 <tbody>
                   {rijen.map((rij, idx) => {
                     const rang = idx + 1;
-                    const isWinnaar = p.winnaar === rij.ploeg;
-                    const isDoorschuiver = p.doorgeschovenTicketNaar === rij.ploeg;
+                    const isWinnaar = Boolean(winnaarNaam && winnaarNaam === rij.ploeg);
+                    const isTicketOntvanger = Boolean(
+                      doorschuifNaam && doorschuifNaam === rij.ploeg
+                    );
 
                     return (
                       <tr class={isWinnaar ? "row-periode-winnaar" : ""}>
@@ -108,9 +116,15 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
                         </td>
                         <td class="col-team">
                           <span>{rij.ploeg}</span>
-                          {isWinnaar && <span class="mini-tag mini-winnaar">Periode</span>}
-                          {!isWinnaar && isDoorschuiver && (
-                            <span class="mini-tag mini-ticket">Ticket</span>
+                          {isWinnaar && (
+                            <span class="mini-tag mini-winnaar" title="Periodewinnaar">
+                              🏆 Periode
+                            </span>
+                          )}
+                          {isTicketOntvanger && (
+                            <span class="mini-tag mini-ticket" title="Eindrondeticket opgeschoven">
+                              🎟️ Ticket
+                            </span>
                           )}
                         </td>
                         <td class="col-num">{rij.gespeeld}</td>
