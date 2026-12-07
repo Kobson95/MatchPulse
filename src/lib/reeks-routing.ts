@@ -1,0 +1,55 @@
+export const ALLE_13_REEKSEN = [
+  "1e Provinciale Antwerpen",
+  "2e Provinciale A Antwerpen",
+  "2e Provinciale B Antwerpen",
+  "3e Provinciale A Antwerpen",
+  "3e Provinciale B Antwerpen",
+  "3e Provinciale C Antwerpen",
+  "4e Provinciale A Antwerpen",
+  "4e Provinciale B Antwerpen",
+  "4e Provinciale C Antwerpen",
+  "4e Provinciale D Antwerpen",
+  "4e Provinciale E Antwerpen",
+  "4e Provinciale F Antwerpen",
+  "4e Provinciale G Antwerpen",
+] as const;
+
+export function slugifyReeks(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\b(\d+)(de|ste|e)\b/g, "$1e")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function maakReeksUrl(reeksNaam: string): string {
+  const clean = String(reeksNaam || "").trim();
+  if (!clean) return "/reeksen";
+  return `/reeksen?reeks=${encodeURIComponent(slugifyReeks(clean))}`;
+}
+
+export function vindJuisteReeks(
+  invoer: string,
+  beschikbareReeksen: readonly string[] = ALLE_13_REEKSEN
+): string {
+  const lijst =
+    beschikbareReeksen && beschikbareReeksen.length > 0
+      ? [...beschikbareReeksen]
+      : [...ALLE_13_REEKSEN];
+
+  const schoon = String(invoer || "").trim();
+  if (!schoon) return lijst[0];
+
+  const exact = lijst.find(
+    (r) => r.trim().toLowerCase() === schoon.toLowerCase()
+  );
+  if (exact) return exact;
+
+  const doelSlug = slugifyReeks(schoon);
+  const slugMatch = lijst.find((r) => slugifyReeks(r) === doelSlug);
+  if (slugMatch) return slugMatch;
+
+  return schoon;
+}
