@@ -1,22 +1,19 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import StandenTabel from "../components/StandenTabel.astro";
 import KlassementMetPeriodes from "../components/KlassementMetPeriodes.astro";
+import WedstrijdenOverzicht from "../components/WedstrijdenOverzicht.astro";
 import {
-  loadMatchPulseData,
-  pickField,
+  REEKSEN,
+  STANDAARD_REEKS,
   filterByReeks,
+  loadVoetbalscoresData,
+  pickField,
+  toNumber,
   verrijkWedstrijdenMetSpeeldag,
 } from "../lib/sheets";
-import {
-  berekenPeriodetitels,
-  type PeriodeKlassement,
-} from "../lib/stats";
 
-const data = await loadMatchPulseData();
-
-const rawParam = Astro.url.searchParams.get("reeks") ?? "";
-
-function slugifyServer(naam: string): string {
+function slugifyReeks(naam: string): string {
   return String(naam || "")
     .toLowerCase()
     .trim()
@@ -24,2379 +21,392 @@ function slugifyServer(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function slugifyClubServer(naam: string): string {
-  return String(naam || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+function normalizeReeksName(rawValue: string, beschikbareReeksen: string[]): string {
+  const cleaned = String(rawValue || "").trim();
+  if (!cleaned) return beschikbareReeksen[0] || STANDAARD_REEKS;
+
+  const exact = beschikbareReeksen.find(
+    (r) => r.trim().toLowerCase() === cleaned.toLowerCase()
+  );
+  if (exact) return exact;
+
+  const slugMatch = beschikbareReeksen.find(
+    (r) => slugifyReeks(r) === slugifyReeks(cleaned)
+  );
+  if (slugMatch) return slugMatch;
+
+  return cleaned;
 }
 
-const matchedServerReeks =
-  data.reeksen.find(
-    (r) =>
-      r.trim().toLowerCase() === rawParam.trim().toLowerCase() ||
-      slugifyServer(r) === slugifyServer(rawParam)
-  ) ?? null;
+let actueleReeksen: string[] = [...REEKSEN];
+let allePloegen: Record<string, string>[] = [];
+let alleWedstrijden: Record<string, string>[] = [];
+let alleKaarten: Record<string, string>[] = [];
+let alleTopschutters: Record<string, string>[] = [];
+let foutmelding = "";
 
-const initialReeks = matchedServerReeks || data.standaardReeks;
+try {
+  const data = await loadVoetbalscoresData();
+  if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
+    actueleReeksen = data.reeksen;
+  }
+  allePloegen = Array.isArray(data?.ploegen) ? data.ploegen : [];
+  alleWedstrijden = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
+  alleKaarten = Array.isArray(data?.kaarten) ? data.kaarten : [];
+  alleTopschutters = Array.isArray(data?.topschutters) ? data.topschutters : [];
+} catch {
+  foutmelding =
+    "De gegevens uit het spreadsheet konden niet worden geladen. Controleer de verbinding of probeer later opnieuw.";
+}
 
-const initialPloegen = filterByReeks(data.ploegen, initialReeks, "ploegen");
-const initialWedstrijden = filterByReeks(data.wedstrijden, initialReeks, "wedstrijden");
-const initialKaarten = filterByReeks(data.kaarten, initialReeks, "kaarten");
-const initialTopschutters = filterByReeks(data.topschutters, initialReeks, "topschutters");
+const queryReeksParam = Astro.url.searchParams.get("reeks") || "";
+const gekozenReeks = normalizeReeksName(queryReeksParam, actueleReeksen);
 
-const initialKaartenPloegen = [
-  ...new Set(
-    initialKaarten
-      .map((r) => pickField(r, ["ploeg", "team", "club"], "").trim())
-      .filter((p) => p !== "" && p !== "-")
-  ),
-].sort((a, b) => a.localeCompare(b, "nl"));
+const ploegenInReeks = filterByReeks(allePloegen, gekozenReeks, "ploegen");
+const wedstrijdenInReeks = filterByReeks(alleWedstrijden, gekozenReeks, "wedstrijden");
+const verrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(wedstrijdenInReeks);
+const kaartenInReeks = filterByReeks(alleKaarten, gekozenReeks, "kaarten");
+const topschuttersInReeks = filterByReeks(alleTopschutters, gekozenReeks, "topschutters");
 
-const initialVerrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(initialWedstrijden);
-const initialPeriodes: PeriodeKlassement[] = berekenPeriodetitels(
-  initialVerrijkteWedstrijden,
-  initialPloegen.length || 15
+const gesorteerdeTopschutters = [...topschuttersInReeks].sort(
+  (a, b) =>
+    toNumber(pickField(b, ["goals", "doelpunten", "treffers", "aantal"], "0")) -
+    toNumber(pickField(a, ["goals", "doelpunten", "treffers", "aantal"], "0"))
 );
 
-const sheetUpdateTekst =
-  (data as { homepageTeksten?: Record<string, string> }).homepageTeksten?.[
-    "laatst_bijgewerkt"
-  ] ||
-  (data as { homepageTeksten?: Record<string, string> }).homepageTeksten?.[
-    "bijgewerkt"
-  ] ||
-  (data as { homepageTeksten?: Record<string, string> }).homepageTeksten?.[
-    "update"
-  ] ||
-  "";
-
-const buildTimestampLabel = new Intl.DateTimeFormat("nl-BE", {
-  day: "2-digit",
-  month: "2-digit",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-  timeZone: "Europe/Brussels",
-}).format(new Date());
-
-const updatedLabel =
-  sheetUpdateTekst.trim() !== ""
-    ? sheetUpdateTekst.trim()
-    : `Bijgewerkt • ${buildTimestampLabel}`;
-
-const NL_MAANDEN: Record<string, number> = {
-  januari: 0,
-  februari: 1,
-  maart: 2,
-  april: 3,
-  mei: 4,
-  juni: 5,
-  juli: 6,
-  augustus: 7,
-  september: 8,
-  oktober: 9,
-  november: 10,
-  december: 11,
-};
-
-const NL_MAANDEN_KORT = [
-  "jan",
-  "feb",
-  "mrt",
-  "apr",
-  "mei",
-  "jun",
-  "jul",
-  "aug",
-  "sep",
-  "okt",
-  "nov",
-  "dec",
-];
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function extractStartDateFromString(datumStr: string): Date | null {
-  const raw = String(datumStr ?? "").trim().toLowerCase();
-  if (!raw) return null;
-
-  const woorden = raw.replace(/,/g, "").replace(/[–—]/g, " - ").split(/\s+/);
-  for (let i = 0; i < woorden.length; i++) {
-    const maandIndex = NL_MAANDEN[woorden[i]];
-    if (maandIndex !== undefined) {
-      let dag = 0;
-      for (let j = i - 1; j >= 0; j--) {
-        const cleanTok = woorden[j].replace(/[-–]/g, "");
-        if (/^\d{1,2}$/.test(cleanTok)) {
-          dag = Number(cleanTok);
-          break;
-        }
-        if (woorden[j] !== "-" && !/^\d{1,2}$/.test(cleanTok)) break;
-      }
-      let jaar = 0;
-      for (let j = i + 1; j < woorden.length; j++) {
-        const cleanTok = woorden[j].replace(/[-–]/g, "");
-        if (/^\d{4}$/.test(cleanTok)) {
-          jaar = Number(cleanTok);
-          break;
-        }
-      }
-      if (dag && jaar) {
-        return new Date(jaar, maandIndex, dag, 12, 0, 0, 0);
-      }
-    }
-  }
-
-  const slashMatch = raw.match(/(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?/);
-  if (slashMatch) {
-    const dag = Number(slashMatch[1]);
-    const maand = Number(slashMatch[2]) - 1;
-    const jaarRaw = slashMatch[3] ? Number(slashMatch[3]) : 2026;
-    const jaar = jaarRaw < 100 ? 2000 + jaarRaw : jaarRaw;
-    if (dag && maand >= 0 && maand <= 11 && jaar) {
-      return new Date(jaar, maand, dag, 12, 0, 0, 0);
-    }
-  }
-
-  const parsed = Date.parse(raw);
-  if (!Number.isNaN(parsed)) {
-    const d = new Date(parsed);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
-  }
-
-  return null;
-}
-
-function getWeekendFridayStartMs(datumStr: string): number {
-  const dt = extractStartDateFromString(datumStr);
-  if (!dt) return 0;
-  const day = dt.getDay();
-  const diffToFriday = (day + 2) % 7;
-  const friday = new Date(
-    dt.getFullYear(),
-    dt.getMonth(),
-    dt.getDate() - diffToFriday,
-    0,
-    0,
-    0,
-    0
+const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
+  const roodDiff =
+    toNumber(pickField(b, ["rood", "rode kaarten", "red"], "0")) -
+    toNumber(pickField(a, ["rood", "rode kaarten", "red"], "0"));
+  if (roodDiff !== 0) return roodDiff;
+  return (
+    toNumber(pickField(b, ["geel", "gele kaarten", "yellow"], "0")) -
+    toNumber(pickField(a, ["geel", "gele kaarten", "yellow"], "0"))
   );
-  return friday.getTime();
-}
-
-function formatWeekendLabelServer(fridayMs: number, compact = false): string {
-  if (!fridayMs) return "-";
-  const fri = new Date(fridayMs);
-  const sun = new Date(fridayMs + 2 * DAY_MS);
-
-  const fDay = fri.getDate();
-  const sDay = sun.getDate();
-  const fMonth = NL_MAANDEN_KORT[fri.getMonth()];
-  const sMonth = NL_MAANDEN_KORT[sun.getMonth()];
-  const sYear = sun.getFullYear();
-
-  if (compact) {
-    if (fri.getMonth() === sun.getMonth()) {
-      return `${fDay}–${sDay} ${fMonth}`;
-    }
-    return `${fDay} ${fMonth}–${sDay} ${sMonth}`;
-  }
-
-  if (fri.getMonth() === sun.getMonth() && fri.getFullYear() === sYear) {
-    return `Vr ${fDay} – Zo ${sDay} ${sMonth} ${sYear}`;
-  }
-  if (fri.getFullYear() === sYear) {
-    return `Vr ${fDay} ${fMonth} – Zo ${sDay} ${sMonth} ${sYear}`;
-  }
-  return `Vr ${fDay} ${fMonth} ${fri.getFullYear()} – Zo ${sDay} ${sMonth} ${sYear}`;
-}
-
-function parseDatumMs(datumStr: string): number {
-  const dt = extractStartDateFromString(datumStr);
-  return dt ? dt.getTime() : 0;
-}
-
-function formatCompactDatumServer(datumStr: string): string {
-  const raw = String(datumStr ?? "").trim();
-  return raw || "-";
-}
-
-function sortMatchenOpDatumServer(rows: Record<string, string>[]): Record<string, string>[] {
-  return rows
-    .map((r, idx) => {
-      const datumStr = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-      const ts = parseDatumMs(datumStr);
-      const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "").trim();
-      return { r, idx, ts, thuis };
-    })
-    .sort((a, b) => {
-      if (a.ts !== b.ts) return a.ts - b.ts;
-      const teamCmp = a.thuis.localeCompare(b.thuis, "nl");
-      if (teamCmp !== 0) return teamCmp;
-      return a.idx - b.idx;
-    })
-    .map((item) => item.r);
-}
-
-function parseScorePair(matchRow: Record<string, string>): [number, number] | null {
-  const gtRaw = pickField(
-    matchRow,
-    ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
-    ""
-  ).trim();
-  const guRaw = pickField(
-    matchRow,
-    ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
-    ""
-  ).trim();
-
-  if (gtRaw !== "" && guRaw !== "") {
-    const gt = Number(gtRaw.replace(",", "."));
-    const gu = Number(guRaw.replace(",", "."));
-    if (Number.isFinite(gt) && Number.isFinite(gu)) {
-      return [gt, gu];
-    }
-  }
-
-  const rawUitslag = pickField(matchRow, ["uitslag", "score", "resultaat"], "").trim();
-  const match = rawUitslag.match(/(\d+)\s*[-–:]\s*(\d+)/);
-  if (match) {
-    return [Number(match[1]), Number(match[2])];
-  }
-
-  return null;
-}
-
-function getTeamFormServer(
-  teamName: string,
-  wedstrijdenRows: Record<string, string>[],
-  limit = 5
-): ("W" | "G" | "V")[] {
-  const target = String(teamName || "").trim().toLowerCase();
-  if (!target) return [];
-
-  const played = wedstrijdenRows
-    .map((r, idx) => {
-      const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "").trim();
-      const uit = pickField(r, ["uit", "uitploeg", "away"], "").trim();
-      const isHome = thuis.toLowerCase() === target;
-      const isAway = uit.toLowerCase() === target;
-      if (!isHome && !isAway) return null;
-
-      const score = parseScorePair(r);
-      if (!score) return null;
-
-      const [gt, gu] = score;
-      let result: "W" | "G" | "V";
-      if (gt === gu) {
-        result = "G";
-      } else if (isHome) {
-        result = gt > gu ? "W" : "V";
-      } else {
-        result = gu > gt ? "W" : "V";
-      }
-
-      const datumStr = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-      const ts = parseDatumMs(datumStr);
-
-      return { result, ts, idx };
-    })
-    .filter((item): item is { result: "W" | "G" | "V"; ts: number; idx: number } => item !== null)
-    .sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx));
-
-  return played.slice(-limit).map((p) => p.result);
-}
-
-function groepeerPerSpeeldag(rows: Record<string, string>[]) {
-  const weekendMap = new Map<number, Record<string, string>[]>();
-
-  for (const r of rows) {
-    const datumStr = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-    const fridayMs = getWeekendFridayStartMs(datumStr);
-    const key = fridayMs || 0;
-    if (!weekendMap.has(key)) {
-      weekendMap.set(key, []);
-    }
-    weekendMap.get(key)!.push(r);
-  }
-
-  const sortedWeekends = Array.from(weekendMap.entries()).sort((a, b) => a[0] - b[0]);
-
-  let speeldagTeller = 0;
-
-  const groepen = sortedWeekends.map(([fridayMs, ruweMatchen], idx) => {
-    const matchen = sortMatchenOpDatumServer(ruweMatchen);
-    const isVolledigeSpeeldag = matchen.length >= 4;
-    if (isVolledigeSpeeldag) speeldagTeller += 1;
-
-    const weekendLabel = fridayMs
-      ? formatWeekendLabelServer(fridayMs, false)
-      : "Onbekend weekend";
-
-    const id = `sd-${idx + 1}`;
-    const knopLabel = isVolledigeSpeeldag
-      ? String(speeldagTeller)
-      : formatWeekendLabelServer(fridayMs, true);
-    const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalweekend";
-
-    const heeftUitslagen = matchen.some((m) => parseScorePair(m) !== null);
-
-    return {
-      id,
-      knopLabel,
-      titel,
-      datum: weekendLabel,
-      fridayMs,
-      matchen,
-      heeftUitslagen,
-    };
-  });
-
-  const laatstGespeeld = [...groepen].reverse().find((g) => g.heeftUitslagen);
-  const actieveGroep = laatstGespeeld ?? groepen[0] ?? null;
-
-  return { groepen, actieveGroep };
-}
-
-const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
+});
 ---
 
 <BaseLayout
-  title={`MatchPulse — ${initialReeks}`}
-  reeksen={data.reeksen}
+  title={`${gekozenReeks} — Voetbalscores Antwerpen`}
+  reeksen={actueleReeksen}
   activePage="reeksen"
   showReeksSelect={true}
-  initialReeks={initialReeks}
-  subHeaderHtml={true}
+  initialReeks={gekozenReeks}
 >
   <style is:global slot="head">
-    .sub-header-row {
+    .reeksen-header {
+      padding: 1.4rem 0 0.85rem;
+    }
+
+    .reeksen-banner {
+      background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 1.3rem 1.45rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.65rem;
+      gap: 1rem;
       flex-wrap: wrap;
     }
 
-    .section-nav {
-      display: flex;
-      gap: 0.45rem;
-      flex-wrap: wrap;
-    }
-
-    .section-nav a {
-      text-decoration: none;
-      color: var(--muted);
-      background: rgba(23, 32, 51, 0.85);
-      border: 1px solid var(--border);
-      padding: 0.3rem 0.72rem;
-      border-radius: 999px;
-      font-size: 0.8rem;
-      white-space: nowrap;
-      transition: color 0.15s ease, border-color 0.15s ease;
-    }
-
-    .section-nav a:hover {
-      color: var(--text);
-      border-color: var(--accent);
-    }
-
-    .meta-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.45rem;
-      flex-wrap: wrap;
-    }
-
-    .updated-pill {
-      font-size: 0.76rem;
-      color: var(--muted);
-      background: rgba(23, 32, 51, 0.75);
-      border: 1px solid var(--border);
-      padding: 0.24rem 0.65rem;
-      border-radius: 999px;
-      white-space: nowrap;
-    }
-
-    .copy-link-btn {
-      background: var(--card);
-      color: var(--text);
-      border: 1px solid #334155;
-      border-radius: 999px;
-      padding: 0.24rem 0.72rem;
-      font-size: 0.76rem;
-      font-weight: 600;
-      white-space: nowrap;
-      cursor: pointer;
-      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .copy-link-btn:hover {
-      border-color: var(--accent);
-      color: #4ade80;
-    }
-
-    .copy-link-btn.copied {
+    .reeksen-kicker {
+      display: inline-block;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: #86efac;
       background: var(--accent-soft);
-      border-color: rgba(34, 197, 94, 0.5);
-      color: #4ade80;
-    }
-
-    .reeksen-main {
-      padding-top: 1.2rem;
-      padding-bottom: 2.25rem;
-    }
-
-    .club-link {
-      color: inherit;
-      text-decoration: none;
-      transition: color 0.15s ease;
-    }
-
-    .club-link:hover {
-      color: #4ade80;
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-
-    .reeksen-section {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-      margin-bottom: 1.3rem;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
-    }
-
-    .section-head {
-      background: var(--card-header);
-      border-bottom: 1px solid var(--border);
-      padding: 0.8rem 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    .section-head h2 {
-      margin: 0;
-      font-size: 1.02rem;
-      font-weight: 700;
-    }
-
-    #standen .klassement-switcher,
-    #standen .periode-panel[data-periode-panel="algemeen"],
-    #standen [data-container="standen"] {
-      padding: 0;
-      margin: 0;
-      background: transparent;
-      border: none;
-      border-radius: 0;
-    }
-
-    #standen .klassement-tabs-bar {
-      padding: 0.65rem 1rem;
-      margin-bottom: 0;
-      background: rgba(15, 23, 42, 0.55);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .algemeen-stand-head {
-      background: rgba(22, 32, 53, 0.72);
-      border-bottom: 1px solid var(--border);
-      padding: 0.68rem 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    .algemeen-stand-head h3 {
-      margin: 0;
-      font-size: 0.94rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    #standen .periode-panel[data-periode-panel^="periode-"] {
-      padding: 0.9rem 1rem 1rem;
-    }
-
-    .speeldag-meta {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #4ade80;
-      background: var(--accent-soft);
-      border: 1px solid rgba(34, 197, 94, 0.3);
-      padding: 0.22rem 0.65rem;
+      padding: 0.22rem 0.66rem;
       border-radius: 999px;
+      margin-bottom: 0.45rem;
     }
 
-    .speeldag-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.42rem;
-      padding: 0.75rem 1rem;
-      background: rgba(15, 23, 42, 0.55);
-      border-bottom: 1px solid var(--border);
+    .reeksen-banner h1 {
+      font-size: clamp(1.45rem, 3.6vw, 2rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      margin-bottom: 0.25rem;
     }
 
-    .kaarten-filter-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.55rem;
-      flex-wrap: wrap;
-      padding: 0.68rem 1rem;
-      background: rgba(15, 23, 42, 0.55);
-      border-bottom: 1px solid var(--border);
-    }
-
-    .kaarten-filter-control {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.5rem;
-      flex: 1 1 240px;
-      max-width: 380px;
-    }
-
-    .kaarten-filter-label {
-      font-size: 0.8rem;
-      font-weight: 700;
+    .reeksen-sub {
       color: var(--text-muted);
-      white-space: nowrap;
+      font-size: 0.88rem;
     }
 
-    .kaarten-ploeg-select {
-      flex: 1;
-      min-width: 0;
-      height: 2.15rem;
-      padding: 0 0.65rem;
-      border-radius: 8px;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      background-color: #172033;
-      color: var(--text);
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-      outline: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    .reeksen-tabs {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+      margin: 0.9rem 0 1.1rem;
     }
 
-    .kaarten-ploeg-select:hover,
-    .kaarten-ploeg-select:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.16);
-    }
-
-    .kaarten-count-pill {
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--muted);
-      background: rgba(23, 32, 51, 0.8);
-      border: 1px solid var(--border);
-      padding: 0.22rem 0.6rem;
+    .tab-btn {
+      padding: 0.48rem 0.9rem;
       border-radius: 999px;
-      white-space: nowrap;
-    }
-
-    .sd-btn {
-      min-width: 2.2rem;
-      height: 2.1rem;
-      padding: 0 0.55rem;
-      border-radius: 7px;
       border: 1px solid var(--border);
-      background: #172033;
-      color: var(--muted);
-      font-size: 0.82rem;
+      background: var(--bg-card);
+      color: var(--text-muted);
+      font-size: 0.85rem;
       font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-      flex-shrink: 0;
       cursor: pointer;
-      transition: all 0.15s ease;
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
     }
 
-    .sd-btn:hover {
+    .tab-btn:hover {
       color: var(--text);
-      border-color: var(--accent);
+      border-color: rgba(34, 197, 94, 0.45);
     }
 
-    .sd-btn.active {
-      background: var(--accent-soft);
-      color: #4ade80;
-      border-color: rgba(34, 197, 94, 0.55);
+    .tab-btn.active {
+      background: var(--accent);
+      color: #052e16;
+      border-color: transparent;
     }
 
-    .sd-panel.hidden {
+    .tab-panel {
       display: none;
     }
 
-    .table-wrap {
-      width: 100%;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
+    .tab-panel.active {
+      display: block;
     }
 
-    .reeksen-section table {
+    .reeksen-content {
+      padding-bottom: 2.3rem;
+    }
+
+    .error-alert {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fca5a5;
+      border-radius: 12px;
+      padding: 0.9rem 1.1rem;
+      margin-bottom: 1rem;
+      font-size: 0.9rem;
+    }
+
+    .extra-card {
+      background: var(--card, var(--bg-card));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      margin-bottom: 1rem;
+    }
+
+    .extra-card h2 {
+      font-size: 1.05rem;
+      margin-bottom: 0.7rem;
+    }
+
+    .extra-table {
       width: 100%;
       border-collapse: collapse;
-      table-layout: auto;
-      font-size: 0.88rem;
-      font-variant-numeric: tabular-nums;
+      font-size: 0.86rem;
     }
 
-    .reeksen-section thead th {
-      background: rgba(15, 23, 42, 0.65);
-      color: var(--muted);
-      font-weight: 700;
-      font-size: 0.74rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 0.68rem 0.85rem;
+    .extra-table th,
+    .extra-table td {
+      padding: 0.58rem 0.65rem;
       border-bottom: 1px solid var(--border);
-      white-space: nowrap;
       text-align: left;
     }
 
-    .reeksen-section thead th.col-center {
-      text-align: center;
+    .extra-table th {
+      color: var(--text-muted);
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
     }
 
-    .reeksen-section thead th.col-right {
-      text-align: right;
-    }
-
-    .reeksen-section tbody tr {
-      background: transparent;
-    }
-
-    .reeksen-section tbody td {
-      padding: 0.66rem 0.85rem;
-      border-bottom: 1px solid rgba(36, 48, 68, 0.78);
-      white-space: nowrap;
-      vertical-align: middle;
-      background-color: transparent;
-    }
-
-    .reeksen-section tbody td.col-team {
-      display: table-cell !important;
-      background: transparent !important;
-      background-color: transparent !important;
-      box-shadow: none !important;
-      font-weight: 600;
-    }
-
-    .reeksen-section tbody tr:last-child td {
+    .extra-table tr:last-child td {
       border-bottom: none;
     }
 
-    .reeksen-section tbody tr:hover td {
-      background-color: var(--row-hover);
-    }
-
-    .reeksen-section tbody tr:hover td.col-team {
-      background-color: var(--row-hover) !important;
-    }
-
-    .col-center {
-      text-align: center;
-    }
-
-    .col-right {
-      text-align: right;
-    }
-
-    .form-pills {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-    }
-
-    .form-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 1.35rem;
-      height: 1.35rem;
-      border-radius: 5px;
-      font-size: 0.72rem;
-      font-weight: 800;
-    }
-
-    .form-w {
-      background: rgba(34, 197, 94, 0.18);
-      color: #4ade80;
-      border: 1px solid rgba(34, 197, 94, 0.35);
-    }
-
-    .form-g {
-      background: rgba(148, 163, 184, 0.16);
-      color: #cbd5e1;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-    }
-
-    .form-v {
-      background: rgba(248, 113, 113, 0.18);
-      color: #fca5a5;
-      border: 1px solid rgba(248, 113, 113, 0.35);
-    }
-
-    .form-empty {
-      color: var(--muted);
-      font-size: 0.8rem;
-    }
-
-    .rang-pill {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 1.65rem;
-      height: 1.65rem;
-      padding: 0 0.35rem;
-      border-radius: 6px;
-      background: rgba(148, 163, 184, 0.12);
-      color: var(--text);
-      font-weight: 700;
-      font-size: 0.8rem;
-    }
-
-    .rang-top {
-      background: var(--accent-soft);
-      color: #4ade80;
-      border: 1px solid rgba(34, 197, 94, 0.35);
-    }
-
-    .pts-badge {
-      display: inline-block;
-      min-width: 2rem;
-      text-align: center;
-      padding: 0.2rem 0.5rem;
-      border-radius: 6px;
-      background: var(--accent-soft);
-      color: #4ade80;
-      font-weight: 800;
-    }
-
-    .score-pill {
-      display: inline-block;
-      min-width: 3.5rem;
-      text-align: center;
-      padding: 0.22rem 0.58rem;
-      border-radius: 6px;
-      background: var(--accent-soft);
-      color: #4ade80;
-      font-weight: 800;
-      font-size: 0.84rem;
-    }
-
-    .score-upcoming {
-      display: inline-block;
-      min-width: 3.5rem;
-      text-align: center;
-      padding: 0.22rem 0.58rem;
-      border-radius: 6px;
-      background: rgba(148, 163, 184, 0.12);
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.8rem;
-    }
-
-    .card-yellow {
-      display: inline-block;
-      min-width: 1.5rem;
-      text-align: center;
-      padding: 0.15rem 0.4rem;
-      border-radius: 5px;
-      background: rgba(250, 204, 21, 0.16);
-      color: #fde047;
-      font-weight: 700;
-    }
-
-    .card-red {
-      display: inline-block;
-      min-width: 1.5rem;
-      text-align: center;
-      padding: 0.15rem 0.4rem;
-      border-radius: 5px;
-      background: rgba(248, 113, 113, 0.18);
-      color: #fca5a5;
-      font-weight: 700;
-    }
-
-    .empty {
-      color: var(--muted);
+    .empty-state {
+      color: var(--text-muted);
       font-size: 0.88rem;
-      margin: 0;
-      padding: 1rem;
-    }
-
-    .page-footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      padding-top: 0.35rem;
-      padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-      color: var(--muted);
-      font-size: 0.82rem;
-    }
-
-    .footer-top-link {
-      color: #4ade80;
-      text-decoration: none;
-      font-weight: 700;
-      padding: 0.35rem 0.7rem;
-      border-radius: 8px;
-      border: 1px solid rgba(34, 197, 94, 0.35);
-      background: var(--accent-soft);
-    }
-
-    @media (max-width: 640px) {
-      .sub-header-row {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        padding-bottom: 0.15rem;
-      }
-      .sub-header-row::-webkit-scrollbar {
-        display: none;
-      }
-      .section-nav,
-      .meta-actions {
-        flex-wrap: nowrap;
-        gap: 0.38rem;
-      }
-      .reeksen-main {
-        padding-top: 0.85rem;
-        padding-bottom: 1.75rem;
-      }
-      .reeksen-section {
-        margin-bottom: 0.95rem;
-      }
-      #standen .klassement-tabs-bar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        padding: 0.55rem 0.75rem;
-        gap: 0.4rem;
-      }
-      #standen .klassement-tabs-bar::-webkit-scrollbar {
-        display: none;
-      }
-      #standen .periode-tab {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.32rem;
-        height: auto;
-        min-height: 2rem;
-        padding: 0.34rem 0.65rem;
-        font-size: 0.76rem;
-        font-weight: 600;
-        white-space: nowrap;
-        flex-shrink: 0;
-      }
-      #standen .periode-tab .tab-winnaar-dot {
-        font-size: 0.7rem;
-        font-weight: 500;
-        opacity: 0.88;
-        white-space: nowrap;
-      }
-      .algemeen-stand-head {
-        padding: 0.58rem 0.75rem;
-      }
-      .algemeen-stand-head h3 {
-        font-size: 0.88rem;
-      }
-      #standen .periode-panel[data-periode-panel^="periode-"] {
-        padding: 0.65rem 0.75rem 0.8rem;
-      }
-      .speeldag-bar {
-        flex-wrap: nowrap;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        padding: 0.55rem 0.75rem;
-        gap: 0.35rem;
-      }
-      .speeldag-bar::-webkit-scrollbar {
-        display: none;
-      }
-      .kaarten-filter-bar {
-        padding: 0.58rem 0.75rem;
-      }
-      .kaarten-filter-control {
-        max-width: none;
-        width: 100%;
-      }
-      .kaarten-ploeg-select {
-        height: 2rem;
-        font-size: 0.8rem;
-      }
-      .sd-btn {
-        height: 1.9rem;
-        min-width: 2rem;
-        padding: 0 0.45rem;
-        font-size: 0.76rem;
-      }
-      .reeksen-section table {
-        font-size: 0.78rem;
-      }
-      .reeksen-section thead th,
-      .reeksen-section tbody td {
-        padding: 0.52rem 0.42rem;
-      }
-      .reeksen-section tbody td[data-datum-volledig],
-      .reeksen-section tbody td.col-laatste-kaart {
-        white-space: nowrap;
-        font-size: 0.74rem;
-      }
-      .reeksen-section tbody td.col-team {
-        white-space: normal;
-        line-height: 1.25;
-      }
-      .score-pill,
-      .score-upcoming {
-        min-width: 2.8rem;
-        padding: 0.18rem 0.4rem;
-        font-size: 0.76rem;
-      }
-      .form-badge {
-        width: 1.18rem;
-        height: 1.18rem;
-        font-size: 0.68rem;
-      }
+      padding: 0.5rem 0;
     }
   </style>
 
-  <div slot="sub-header" class="sub-header-row">
-    <nav class="section-nav" aria-label="Secties">
-      <a href="#standen">Standen</a>
-      <a href="#wedstrijden">Wedstrijden</a>
-      <a href="#kaarten">Kaarten</a>
-      <a href="#topschutters">Topschutters</a>
-    </nav>
-
-    <div class="meta-actions">
-      <span class="updated-pill">{updatedLabel}</span>
-      <button
-        type="button"
-        id="copy-reeks-link"
-        class="copy-link-btn"
-        title="Kopieer directe link naar deze reeks"
-      >
-        Kopieer link
-      </button>
-    </div>
-  </div>
-
-  <div class="container reeksen-main">
-    <section id="standen" class="reeksen-section">
-      <div class="section-head">
-        <h2>Standen — <span data-reeks-titel>{initialReeks}</span></h2>
-      </div>
-      <KlassementMetPeriodes periodes={initialPeriodes} reeksNaam={initialReeks}>
-        <div class="algemeen-stand-head">
-          <h3>Algemene stand — <span data-reeks-titel>{initialReeks}</span></h3>
+  <section class="reeksen-header">
+    <div class="container">
+      <div class="reeksen-banner">
+        <div>
+          <span class="reeksen-kicker">Provinciaal voetbal • Antwerpen</span>
+          <h1>{gekozenReeks}</h1>
+          <p class="reeksen-sub">
+            Klassement, speeldagen, topschutters en kaarten voor deze reeks.
+          </p>
         </div>
-        <div data-container="standen">
-          {initialPloegen.length > 0 ? (
-            <div class="table-wrap">
-              <table>
+
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <a href="/alle-reeksen" class="tab-btn">Alle reeksen</a>
+          <a href="/" class="tab-btn">Home</a>
+        </div>
+      </div>
+
+      <div class="reeksen-tabs" role="tablist" aria-label="Onderdelen van de reeks">
+        <button type="button" class="tab-btn active" data-tab="klassement" role="tab" aria-selected="true">
+          Klassement
+        </button>
+        <button type="button" class="tab-btn" data-tab="wedstrijden" role="tab" aria-selected="false">
+          Wedstrijden
+        </button>
+        <button type="button" class="tab-btn" data-tab="topschutters" role="tab" aria-selected="false">
+          Topschutters
+        </button>
+        <button type="button" class="tab-btn" data-tab="kaarten" role="tab" aria-selected="false">
+          Kaarten
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="reeksen-content">
+    <div class="container">
+      {foutmelding && <div class="error-alert">{foutmelding}</div>}
+
+      <div id="panel-klassement" class="tab-panel active" role="tabpanel">
+        <StandenTabel ploegen={ploegenInReeks} wedstrijden={verrijkteWedstrijden} />
+        <KlassementMetPeriodes
+          ploegen={ploegenInReeks}
+          wedstrijden={verrijkteWedstrijden}
+        />
+      </div>
+
+      <div id="panel-wedstrijden" class="tab-panel" role="tabpanel">
+        <WedstrijdenOverzicht wedstrijden={verrijkteWedstrijden} />
+      </div>
+
+      <div id="panel-topschutters" class="tab-panel" role="tabpanel">
+        <div class="extra-card">
+          <h2>Topschutters — {gekozenReeks}</h2>
+          {gesorteerdeTopschutters.length > 0 ? (
+            <div style="overflow-x: auto;">
+              <table class="extra-table">
                 <thead>
                   <tr>
-                    <th class="col-center">Rang</th>
+                    <th>#</th>
+                    <th>Speler</th>
                     <th>Ploeg</th>
-                    <th class="col-center">G</th>
-                    <th class="col-center">W</th>
-                    <th class="col-center">GL</th>
-                    <th class="col-center">V</th>
-                    <th class="col-center">DV</th>
-                    <th class="col-center">DT</th>
-                    <th class="col-center">DS</th>
-                    <th class="col-center">Vorm</th>
-                    <th class="col-right">Punten</th>
+                    <th>Goals</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {initialPloegen.map((r, i) => {
-                    const rang = i + 1;
-                    const teamName = pickField(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
-                    const teamSlug = slugifyClubServer(teamName);
-                    const form = getTeamFormServer(teamName, initialWedstrijden, 5);
-                    const isTop = rang === 1;
-
-                    return (
-                      <tr class={isTop ? "stand-row-top" : undefined}>
-                        <td class="col-center">
-                          <span class={rang === 1 ? "rang-pill rang-top" : "rang-pill"}>
-                            {rang}
-                          </span>
-                        </td>
-                        <td class="col-team">
-                          {teamName && teamSlug ? (
-                            <a href={`/clubs/${encodeURIComponent(teamSlug)}`} class="club-link">
-                              {teamName}
-                            </a>
-                          ) : (
-                            teamName
-                          )}
-                        </td>
-                        <td class="col-center">{pickField(r, ["g", "gs", "gespeeld"], "0")}</td>
-                        <td class="col-center">{pickField(r, ["w", "gewonnen"], "0")}</td>
-                        <td class="col-center">{pickField(r, ["gl", "gelijk"], "0")}</td>
-                        <td class="col-center">{pickField(r, ["v", "verloren"], "0")}</td>
-                        <td class="col-center">{pickField(r, ["dv", "goals voor", "doelpunten voor"], "0")}</td>
-                        <td class="col-center">{pickField(r, ["dt", "goals tegen", "doelpunten tegen"], "0")}</td>
-                        <td class="col-center">{pickField(r, ["ds", "doelsaldo", "saldo"], "0")}</td>
-                        <td class="col-center">
-                          {form.length > 0 ? (
-                            <span class="form-pills" aria-label={`Laatste ${form.length} wedstrijden: ${form.join(", ")}`}>
-                              {form.map((res) => (
-                                <span
-                                  class={
-                                    res === "W"
-                                      ? "form-badge form-w"
-                                      : res === "G"
-                                      ? "form-badge form-g"
-                                      : "form-badge form-v"
-                                  }
-                                >
-                                  {res}
-                                </span>
-                              ))}
-                            </span>
-                          ) : (
-                            <span class="form-empty">—</span>
-                          )}
-                        </td>
-                        <td class="col-right">
-                          <span class="pts-badge">{pickField(r, ["punten", "ptn", "pts"], "0")}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {gesorteerdeTopschutters.map((rij, index) => (
+                    <tr>
+                      <td>{index + 1}</td>
+                      <td><strong>{pickField(rij, ["speler", "naam", "player"], "—")}</strong></td>
+                      <td>{pickField(rij, ["ploeg", "team", "club", "vereniging"], "—")}</td>
+                      <td><strong>{pickField(rij, ["goals", "doelpunten", "treffers", "aantal"], "0")}</strong></td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
           ) : (
-            <p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>
+            <p class="empty-state">Nog geen topschutters beschikbaar voor deze reeks.</p>
           )}
         </div>
-      </KlassementMetPeriodes>
-    </section>
-
-    <section id="wedstrijden" class="reeksen-section">
-      <div class="section-head">
-        <h2>Wedstrijden &amp; Uitslagen — <span data-reeks-titel>{initialReeks}</span></h2>
-        {initialSpeeldagen.actieveGroep && (
-          <span class="speeldag-meta" data-speeldag-info>
-            {initialSpeeldagen.actieveGroep.titel} • {initialSpeeldagen.actieveGroep.datum}
-          </span>
-        )}
       </div>
-      <div data-container="wedstrijden">
-        {initialSpeeldagen.groepen.length > 0 ? (
-          <>
-            <div class="speeldag-bar" role="tablist" aria-label="Kies een speeldag">
-              {initialSpeeldagen.groepen.map((groep) => (
-                <button
-                  type="button"
-                  class={
-                    groep.id === initialSpeeldagen.actieveGroep?.id
-                      ? "sd-btn active"
-                      : "sd-btn"
-                  }
-                  data-sd-target={groep.id}
-                  data-sd-info={`${groep.titel} • ${groep.datum}`}
-                >
-                  {groep.knopLabel}
-                </button>
-              ))}
+
+      <div id="panel-kaarten" class="tab-panel" role="tabpanel">
+        <div class="extra-card">
+          <h2>Kaarten — {gekozenReeks}</h2>
+          {gesorteerdeKaarten.length > 0 ? (
+            <div style="overflow-x: auto;">
+              <table class="extra-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Speler</th>
+                    <th>Ploeg</th>
+                    <th>Geel</th>
+                    <th>Rood</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {gesorteerdeKaarten.map((rij, index) => (
+                    <tr>
+                      <td>{index + 1}</td>
+                      <td><strong>{pickField(rij, ["speler", "naam", "player"], "—")}</strong></td>
+                      <td>{pickField(rij, ["ploeg", "team", "club", "vereniging"], "—")}</td>
+                      <td>{pickField(rij, ["geel", "gele kaarten", "yellow"], "0")}</td>
+                      <td>{pickField(rij, ["rood", "rode kaarten", "red"], "0")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-
-            {initialSpeeldagen.groepen.map((groep) => (
-              <div
-                class={
-                  groep.id === initialSpeeldagen.actieveGroep?.id
-                    ? "table-wrap sd-panel"
-                    : "table-wrap sd-panel hidden"
-                }
-                data-sd-panel={groep.id}
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Datum</th>
-                      <th>Thuis</th>
-                      <th class="col-center">Uitslag</th>
-                      <th>Uit</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {groep.matchen.map((r) => {
-                      const rawDatum = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-").trim() || "-";
-                      const datumKort = formatCompactDatumServer(rawDatum);
-                      const thuisNaam = pickField(r, ["thuis", "thuisploeg", "home"], "-");
-                      const uitNaam = pickField(r, ["uit", "uitploeg", "away"], "-");
-                      const thuisSlug = slugifyClubServer(thuisNaam);
-                      const uitSlug = slugifyClubServer(uitNaam);
-                      const rawUitslag = pickField(r, ["uitslag", "score", "resultaat"], "").trim();
-                      const gThuis = pickField(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-                      const gUit = pickField(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-                      const isGespeeld = rawUitslag !== "" || (gThuis !== "" && gUit !== "");
-                      const uitslagTekst = rawUitslag || `${gThuis} - ${gUit}`;
-
-                      return (
-                        <tr>
-                          <td data-datum-volledig={rawDatum} data-datum-kort={datumKort}>
-                            {rawDatum}
-                          </td>
-                          <td class="col-team">
-                            {thuisSlug ? (
-                              <a href={`/clubs/${encodeURIComponent(thuisSlug)}`} class="club-link">
-                                {thuisNaam}
-                              </a>
-                            ) : (
-                              thuisNaam
-                            )}
-                          </td>
-                          <td class="col-center">
-                            {isGespeeld ? (
-                              <span class="score-pill">{uitslagTekst}</span>
-                            ) : (
-                              <span class="score-upcoming">vs</span>
-                            )}
-                          </td>
-                          <td class="col-team">
-                            {uitSlug ? (
-                              <a href={`/clubs/${encodeURIComponent(uitSlug)}`} class="club-link">
-                                {uitNaam}
-                              </a>
-                            ) : (
-                              uitNaam
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            ))}
-          </>
-        ) : (
-          <p class="empty">Nog geen wedstrijden beschikbaar voor deze reeks.</p>
-        )}
-      </div>
-    </section>
-
-    <section id="kaarten" class="reeksen-section">
-      <div class="section-head">
-        <h2>Kaarten — <span data-reeks-titel>{initialReeks}</span></h2>
-      </div>
-      {initialKaarten.length > 0 && (
-        <div class="kaarten-filter-bar">
-          <div class="kaarten-filter-control">
-            <label for="kaarten-ploeg-select" class="kaarten-filter-label">Ploeg:</label>
-            <select
-              id="kaarten-ploeg-select"
-              class="kaarten-ploeg-select"
-              aria-label="Filter kaarten per ploeg"
-            >
-              <option value="">Kies een ploeg...</option>
-              {initialKaartenPloegen.map((ploeg) => (
-                <option value={ploeg}>{ploeg}</option>
-              ))}
-            </select>
-          </div>
-          <span class="kaarten-count-pill" data-kaarten-count>
-            Kies een ploeg
-          </span>
+          ) : (
+            <p class="empty-state">Nog geen kaarten geregistreerd voor deze reeks.</p>
+          )}
         </div>
-      )}
-      <div data-container="kaarten">
-        {initialKaarten.length > 0 ? (
-          <p class="empty">Kies een ploeg in het dropdownmenu om de kaarten te bekijken.</p>
-        ) : (
-          <p class="empty">Nog geen kaarten geregistreerd voor deze reeks.</p>
-        )}
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section id="topschutters" class="reeksen-section">
-      <div class="section-head">
-        <h2>Topschutters — <span data-reeks-titel>{initialReeks}</span></h2>
-      </div>
-      <div data-container="topschutters">
-        {initialTopschutters.length > 0 ? (
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Speler</th>
-                  <th>Ploeg</th>
-                  <th class="col-right">Doelpunten</th>
-                </tr>
-              </thead>
-              <tbody>
-                {initialTopschutters.map((r) => {
-                  const ploegNaam = pickField(r, ["ploeg", "team", "club"], "-");
-                  const ploegSlug = slugifyClubServer(ploegNaam);
-                  return (
-                    <tr>
-                      <td class="col-team">{pickField(r, ["speler", "naam", "player"], Object.values(r)[0] ?? "")}</td>
-                      <td>
-                        {ploegSlug ? (
-                          <a href={`/clubs/${encodeURIComponent(ploegSlug)}`} class="club-link">
-                            {ploegNaam}
-                          </a>
-                        ) : (
-                          ploegNaam
-                        )}
-                      </td>
-                      <td class="col-right">
-                        <span class="pts-badge">{pickField(r, ["doelpunten", "goals", "treffers"], "0")}</span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p class="empty">Nog geen topschutters geregistreerd voor deze reeks.</p>
-        )}
-      </div>
-    </section>
-
-    <footer class="page-footer">
-      <span>MatchPulse • Antwerpse reeksen</span>
-      <a href="#top" class="footer-top-link">Terug naar boven ↑</a>
-    </footer>
-  </div>
-
-  <script
-    type="application/json"
-    id="matchpulse-data"
-    set:html={JSON.stringify({
-      standaardReeks: data.standaardReeks,
-      initialReeks,
-      reeksen: data.reeksen,
-      ploegen: data.ploegen,
-      wedstrijden: data.wedstrijden,
-      kaarten: data.kaarten,
-      topschutters: data.topschutters,
-    })}
-  />
-
-  <script is:inline>
+  <script is:inline define:vars={{ gekozenReeks }}>
     (function () {
-      const rawDataEl = document.getElementById("matchpulse-data");
-      const allData = rawDataEl ? JSON.parse(rawDataEl.textContent || "{}") : {};
+      const STORAGE_KEY = "voetbalscores_last_reeks";
+
+      function slugifyClient(naam) {
+        return String(naam || "")
+          .toLowerCase()
+          .trim()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+      }
+
+      try {
+        const currentSlug = slugifyClient(gekozenReeks);
+        if (currentSlug && gekozenReeks) {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ slug: currentSlug, label: gekozenReeks })
+          );
+        }
+      } catch {}
 
       const selectEl = document.getElementById("reeks-select");
-      const titelEls = Array.from(document.querySelectorAll("[data-reeks-titel]"));
-      const dropdownItems = Array.from(document.querySelectorAll("[data-reeks-slug]"));
-      const copyLinkBtn = document.getElementById("copy-reeks-link");
-      const kaartenPloegSelect = document.getElementById("kaarten-ploeg-select");
-      const kaartenCountEl = document.querySelector("[data-kaarten-count]");
-
-      const reeksenList = Array.isArray(allData.reeksen) ? allData.reeksen : [];
-      let huidigeReeks = allData.initialReeks || allData.standaardReeks || reeksenList[0] || "";
-
-      const NL_MAANDEN_CLIENT = {
-        januari: 0,
-        februari: 1,
-        maart: 2,
-        april: 3,
-        mei: 4,
-        juni: 5,
-        juli: 6,
-        augustus: 7,
-        september: 8,
-        oktober: 9,
-        november: 10,
-        december: 11,
-      };
-
-      const NL_MAANDEN_KORT_CLIENT = [
-        "jan",
-        "feb",
-        "mrt",
-        "apr",
-        "mei",
-        "jun",
-        "jul",
-        "aug",
-        "sep",
-        "okt",
-        "nov",
-        "dec",
-      ];
-
-      const DAY_MS_CLIENT = 24 * 60 * 60 * 1000;
-
-      function slugify(naam) {
-        return String(naam || "")
-          .toLowerCase()
-          .trim()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "");
-      }
-
-      function slugifyClub(naam) {
-        return String(naam || "")
-          .toLowerCase()
-          .normalize("NFD")
-          .replace(/[\u0300-\u036f]/g, "")
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "");
-      }
-
-      function renderClubLinkHtml(naam) {
-        const clean = String(naam ?? "").trim();
-        const escaped = escapeHtml(clean);
-        const slug = slugifyClub(clean);
-        if (!clean || !slug || clean === "-") return escaped || "-";
-        return `<a href="/clubs/${encodeURIComponent(slug)}" class="club-link">${escaped}</a>`;
-      }
-
-      function escapeHtml(value) {
-        return String(value ?? "")
-          .replace(/&/g, "&amp;")
-          .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;")
-          .replace(/"/g, "&quot;");
-      }
-
-      function pickFieldClient(record, candidates, fallback = "") {
-        const entries = Object.entries(record || {}).map(([k, v]) => [
-          String(k).toLowerCase().trim(),
-          v,
-        ]);
-        for (const c of candidates) {
-          const target = String(c).toLowerCase().trim();
-          const found = entries.find(([k]) => k === target);
-          if (found && found[1] !== "") return String(found[1]);
-        }
-        return fallback;
-      }
-
-      function toNumberClient(val, fallback = 0) {
-        const cleaned = String(val ?? "").replace(",", ".").trim();
-        const parsed = Number(cleaned);
-        return Number.isFinite(parsed) ? parsed : fallback;
-      }
-
-      function extractStartDateClient(datumStr) {
-        const raw = String(datumStr ?? "").trim().toLowerCase();
-        if (!raw) return null;
-
-        const woorden = raw.replace(/,/g, "").replace(/[–—]/g, " - ").split(/\s+/);
-        for (let i = 0; i < woorden.length; i++) {
-          const maandIndex = NL_MAANDEN_CLIENT[woorden[i]];
-          if (maandIndex !== undefined) {
-            let dag = 0;
-            for (let j = i - 1; j >= 0; j--) {
-              const cleanTok = woorden[j].replace(/[-–]/g, "");
-              if (/^\d{1,2}$/.test(cleanTok)) {
-                dag = Number(cleanTok);
-                break;
-              }
-              if (woorden[j] !== "-" && !/^\d{1,2}$/.test(cleanTok)) break;
-            }
-            let jaar = 0;
-            for (let j = i + 1; j < woorden.length; j++) {
-              const cleanTok = woorden[j].replace(/[-–]/g, "");
-              if (/^\d{4}$/.test(cleanTok)) {
-                jaar = Number(cleanTok);
-                break;
-              }
-            }
-            if (dag && jaar) {
-              return new Date(jaar, maandIndex, dag, 12, 0, 0, 0);
-            }
-          }
-        }
-
-        const slashMatch = raw.match(/(\d{1,2})[/-](\d{1,2})(?:[/-](\d{2,4}))?/);
-        if (slashMatch) {
-          const dag = Number(slashMatch[1]);
-          const maand = Number(slashMatch[2]) - 1;
-          const jaarRaw = slashMatch[3] ? Number(slashMatch[3]) : 2026;
-          const jaar = jaarRaw < 100 ? 2000 + jaarRaw : jaarRaw;
-          if (dag && maand >= 0 && maand <= 11 && jaar) {
-            return new Date(jaar, maand, dag, 12, 0, 0, 0);
-          }
-        }
-
-        const parsed = Date.parse(raw);
-        if (!Number.isNaN(parsed)) {
-          const d = new Date(parsed);
-          return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
-        }
-
-        return null;
-      }
-
-      function getWeekendFridayStartMsClient(datumStr) {
-        const dt = extractStartDateClient(datumStr);
-        if (!dt) return 0;
-        const day = dt.getDay();
-        const diffToFriday = (day + 2) % 7;
-        const friday = new Date(
-          dt.getFullYear(),
-          dt.getMonth(),
-          dt.getDate() - diffToFriday,
-          0,
-          0,
-          0,
-          0
-        );
-        return friday.getTime();
-      }
-
-      function formatWeekendLabelClient(fridayMs, compact = false) {
-        if (!fridayMs) return "-";
-        const fri = new Date(fridayMs);
-        const sun = new Date(fridayMs + 2 * DAY_MS_CLIENT);
-
-        const fDay = fri.getDate();
-        const sDay = sun.getDate();
-        const fMonth = NL_MAANDEN_KORT_CLIENT[fri.getMonth()];
-        const sMonth = NL_MAANDEN_KORT_CLIENT[sun.getMonth()];
-        const sYear = sun.getFullYear();
-
-        if (compact) {
-          if (fri.getMonth() === sun.getMonth()) {
-            return `${fDay}–${sDay} ${fMonth}`;
-          }
-          return `${fDay} ${fMonth}–${sDay} ${sMonth}`;
-        }
-
-        if (fri.getMonth() === sun.getMonth() && fri.getFullYear() === sYear) {
-          return `Vr ${fDay} – Zo ${sDay} ${sMonth} ${sYear}`;
-        }
-        if (fri.getFullYear() === sYear) {
-          return `Vr ${fDay} ${fMonth} – Zo ${sDay} ${sMonth} ${sYear}`;
-        }
-        return `Vr ${fDay} ${fMonth} ${fri.getFullYear()} – Zo ${sDay} ${sMonth} ${sYear}`;
-      }
-
-      function parseDatumMsClient(datumStr) {
-        const dt = extractStartDateClient(datumStr);
-        return dt ? dt.getTime() : 0;
-      }
-
-      function sortMatchenOpDatumClient(rows) {
-        return (rows || [])
-          .map((r, idx) => {
-            const datumStr = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-            const ts = parseDatumMsClient(datumStr);
-            const thuis = pickFieldClient(r, ["thuis", "thuisploeg", "home"], "").trim();
-            return { r, idx, ts, thuis };
-          })
-          .sort((a, b) => {
-            if (a.ts !== b.ts) return a.ts - b.ts;
-            const teamCmp = a.thuis.localeCompare(b.thuis, "nl");
-            if (teamCmp !== 0) return teamCmp;
-            return a.idx - b.idx;
-          })
-          .map((item) => item.r);
-      }
-
-      function formatDatumForViewport(datumStr) {
-        const raw = String(datumStr ?? "").trim();
-        return raw || "-";
-      }
-
-      function syncDatumCellsForViewport() {
-        const datumCells = Array.from(document.querySelectorAll("[data-datum-volledig]"));
-        datumCells.forEach((cell) => {
-          const fullDatum = cell.getAttribute("data-datum-volledig") || "-";
-          cell.textContent = formatDatumForViewport(fullDatum);
-        });
-      }
-
-      function parseScorePairClient(matchRow) {
-        const gtRaw = pickFieldClient(
-          matchRow,
-          ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
-          ""
-        ).trim();
-        const guRaw = pickFieldClient(
-          matchRow,
-          ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
-          ""
-        ).trim();
-
-        if (gtRaw !== "" && guRaw !== "") {
-          const gt = Number(gtRaw.replace(",", "."));
-          const gu = Number(guRaw.replace(",", "."));
-          if (Number.isFinite(gt) && Number.isFinite(gu)) {
-            return [gt, gu];
-          }
-        }
-
-        const rawUitslag = pickFieldClient(matchRow, ["uitslag", "score", "resultaat"], "").trim();
-        const match = rawUitslag.match(/(\d+)\s*[-–:]\s*(\d+)/);
-        if (match) {
-          return [Number(match[1]), Number(match[2])];
-        }
-
-        return null;
-      }
-
-      function getTeamFormClient(teamName, wedstrijdenRows, limit = 5) {
-        const target = String(teamName || "").trim().toLowerCase();
-        if (!target) return [];
-
-        const played = (wedstrijdenRows || [])
-          .map((r, idx) => {
-            const thuis = pickFieldClient(r, ["thuis", "thuisploeg", "home"], "").trim();
-            const uit = pickFieldClient(r, ["uit", "uitploeg", "away"], "").trim();
-            const isHome = thuis.toLowerCase() === target;
-            const isAway = uit.toLowerCase() === target;
-            if (!isHome && !isAway) return null;
-
-            const score = parseScorePairClient(r);
-            if (!score) return null;
-
-            const [gt, gu] = score;
-            let result;
-            if (gt === gu) {
-              result = "G";
-            } else if (isHome) {
-              result = gt > gu ? "W" : "V";
-            } else {
-              result = gu > gt ? "W" : "V";
-            }
-
-            const datumStr = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-            const ts = parseDatumMsClient(datumStr);
-
-            return { result, ts, idx };
-          })
-          .filter(Boolean)
-          .sort((a, b) => (a.ts !== b.ts ? a.ts - b.ts : a.idx - b.idx));
-
-        return played.slice(-limit).map((p) => p.result);
-      }
-
-      function renderFormHtml(formArr) {
-        if (!Array.isArray(formArr) || formArr.length === 0) {
-          return `<span class="form-empty">—</span>`;
-        }
-        const pills = formArr
-          .map((res) => {
-            const cls =
-              res === "W"
-                ? "form-badge form-w"
-                : res === "G"
-                ? "form-badge form-g"
-                : "form-badge form-v";
-            return `<span class="${cls}">${escapeHtml(res)}</span>`;
-          })
-          .join("");
-        return `<span class="form-pills" aria-label="Laatste ${formArr.length} wedstrijden: ${escapeHtml(formArr.join(", "))}">${pills}</span>`;
-      }
-
-      function filterRecords(records = [], reeks, type) {
-        const target = String(reeks || "").trim().toLowerCase();
-        const standaard = String(allData.standaardReeks || "1e Provinciale Antwerpen")
-          .trim()
-          .toLowerCase();
-
-        const filtered = records.filter((rec) => {
-          const rowReeks = pickFieldClient(rec, ["reeks", "divisie", "competitie"], "")
-            .trim()
-            .toLowerCase();
-          const matchesReeks = rowReeks ? rowReeks === target : target === standaard;
-          if (!matchesReeks) return false;
-
-          if (type === "ploegen") {
-            return pickFieldClient(rec, ["ploeg", "team", "naam"], "").trim() !== "";
-          }
-          if (type === "wedstrijden") {
-            const thuis = pickFieldClient(rec, ["thuis", "thuisploeg", "home"], "").trim();
-            const uit = pickFieldClient(rec, ["uit", "uitploeg", "away"], "").trim();
-            return thuis !== "" || uit !== "";
-          }
-          if (type === "kaarten" || type === "topschutters") {
-            return pickFieldClient(rec, ["speler", "naam", "player"], "").trim() !== "";
-          }
-          return true;
-        });
-
-        if (type === "ploegen") {
-          return [...filtered].sort((a, b) => {
-            const ptnDiff =
-              toNumberClient(pickFieldClient(b, ["punten", "ptn", "pts"], "0")) -
-              toNumberClient(pickFieldClient(a, ["punten", "ptn", "pts"], "0"));
-            if (ptnDiff !== 0) return ptnDiff;
-
-            const wDiff =
-              toNumberClient(pickFieldClient(b, ["w", "gewonnen"], "0")) -
-              toNumberClient(pickFieldClient(a, ["w", "gewonnen"], "0"));
-            if (wDiff !== 0) return wDiff;
-
-            const dsDiff =
-              toNumberClient(pickFieldClient(b, ["ds", "doelsaldo", "saldo"], "0")) -
-              toNumberClient(pickFieldClient(a, ["ds", "doelsaldo", "saldo"], "0"));
-            if (dsDiff !== 0) return dsDiff;
-
-            const dvDiff =
-              toNumberClient(pickFieldClient(b, ["dv", "goals voor", "doelpunten voor"], "0")) -
-              toNumberClient(pickFieldClient(a, ["dv", "goals voor", "doelpunten voor"], "0"));
-            if (dvDiff !== 0) return dvDiff;
-
-            return pickFieldClient(a, ["ploeg", "team", "naam"], "").localeCompare(
-              pickFieldClient(b, ["ploeg", "team", "naam"], ""),
-              "nl"
-            );
-          });
-        }
-
-        return filtered;
-      }
-
-      function berekenPeriodesClient(reeks, wedstrijdenRows, aantalPloegen) {
-        const weekendGroups = new Map();
-        for (const r of wedstrijdenRows || []) {
-          const datum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-          const fridayMs = getWeekendFridayStartMsClient(datum) || 0;
-          if (!weekendGroups.has(fridayMs)) weekendGroups.set(fridayMs, []);
-          weekendGroups.get(fridayMs).push(r);
-        }
-
-        const sortedWeekends = Array.from(weekendGroups.entries()).sort((a, b) => a[0] - b[0]);
-        const weekendToSpeeldag = new Map();
-        let sdTeller = 0;
-
-        for (const [fridayMs, matchenOpWeekend] of sortedWeekends) {
-          if (matchenOpWeekend.length >= 4) {
-            sdTeller += 1;
-            weekendToSpeeldag.set(fridayMs, sdTeller);
-          } else {
-            weekendToSpeeldag.set(fridayMs, sdTeller > 0 ? sdTeller : 1);
-          }
-        }
-
-        const verrijkt = (wedstrijdenRows || [])
-          .map((r) => {
-            const thuis = pickFieldClient(r, ["thuis", "thuisploeg", "home"], "").trim();
-            const uit = pickFieldClient(r, ["uit", "uitploeg", "away"], "").trim();
-            const datum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-            const fridayMs = getWeekendFridayStartMsClient(datum) || 0;
-            const score = parseScorePairClient(r);
-            return {
-              thuis,
-              uit,
-              speeldag: weekendToSpeeldag.get(fridayMs) || 0,
-              gespeeld: score !== null,
-              goalsThuis: score ? score[0] : null,
-              goalsUit: score ? score[1] : null,
-            };
-          })
-          .filter((w) => w.thuis !== "" && w.uit !== "");
-
-        const hoogsteSd = verrijkt.reduce((m, w) => (w.speeldag > m ? w.speeldag : m), 0);
-        const standaardSd =
-          aantalPloegen === 15
-            ? 30
-            : aantalPloegen && aantalPloegen > 1
-            ? (aantalPloegen - 1) * 2
-            : 30;
-        const maxDag = Math.max(standaardSd, hoogsteSd);
-        const grens1 = maxDag === 30 ? 10 : Math.ceil(maxDag / 3);
-        const grens2 = maxDag === 30 ? 20 : Math.ceil((maxDag * 2) / 3);
-
-        const vensters = [
-          { periode: 1, titel: "Periode 1", min: 1, max: grens1 },
-          { periode: 2, titel: "Periode 2", min: grens1 + 1, max: grens2 },
-          { periode: 3, titel: "Periode 3", min: grens2 + 1, max: maxDag },
-        ];
-
-        const verwachtePloegen = aantalPloegen || 15;
-        const reedsToegekend = new Set();
-
-        return vensters.map((v) => {
-          const tabel = new Map();
-          const getRij = (naam) => {
-            if (!tabel.has(naam)) {
-              tabel.set(naam, {
-                ploeg: naam,
-                gespeeld: 0,
-                winst: 0,
-                gelijk: 0,
-                verlies: 0,
-                dv: 0,
-                dt: 0,
-                ds: 0,
-                uitWinst: 0,
-                punten: 0,
-              });
-            }
-            return tabel.get(naam);
-          };
-
-          for (const w of verrijkt) {
-            if (!w.gespeeld || w.goalsThuis === null || w.goalsUit === null) continue;
-            if (w.speeldag < v.min || w.speeldag > v.max) continue;
-
-            const thuis = getRij(w.thuis);
-            const uit = getRij(w.uit);
-            thuis.gespeeld += 1;
-            uit.gespeeld += 1;
-            thuis.dv += w.goalsThuis;
-            thuis.dt += w.goalsUit;
-            uit.dv += w.goalsUit;
-            uit.dt += w.goalsThuis;
-
-            if (w.goalsThuis > w.goalsUit) {
-              thuis.winst += 1;
-              thuis.punten += 3;
-              uit.verlies += 1;
-            } else if (w.goalsThuis < w.goalsUit) {
-              uit.winst += 1;
-              uit.punten += 3;
-              uit.uitWinst += 1;
-              thuis.verlies += 1;
-            } else {
-              thuis.gelijk += 1;
-              uit.gelijk += 1;
-              thuis.punten += 1;
-              uit.punten += 1;
-            }
-          }
-
-          const klassement = Array.from(tabel.values())
-            .map((rij) => ({ ...rij, ds: rij.dv - rij.dt }))
-            .sort((a, b) => {
-              if (b.punten !== a.punten) return b.punten - a.punten;
-              if (b.winst !== a.winst) return b.winst - a.winst;
-              if (b.ds !== a.ds) return b.ds - a.ds;
-              if (b.dv !== a.dv) return b.dv - a.dv;
-              if (b.uitWinst !== a.uitWinst) return b.uitWinst - a.uitWinst;
-              return a.ploeg.localeCompare(b.ploeg, "nl");
-            });
-
-          const matchenInVenster = verrijkt.filter(
-            (w) => w.speeldag >= v.min && w.speeldag <= v.max
-          );
-          const gespeeldeInVenster = matchenInVenster.filter((w) => w.gespeeld);
-          const speeldagenInVenster = v.max - v.min + 1;
-
-          const alleGeplandeInVensterGespeeld =
-            matchenInVenster.length > 0 &&
-            gespeeldeInVenster.length === matchenInVenster.length;
-
-          const elkePloegVolledigePeriode =
-            verwachtePloegen > 0 &&
-            klassement.length >= verwachtePloegen &&
-            klassement.every((r) => r.gespeeld >= speeldagenInVenster);
-
-          const periodeAfgerond =
-            gespeeldeInVenster.length > 0 &&
-            (elkePloegVolledigePeriode ||
-              (alleGeplandeInVensterGespeeld &&
-                v.max <= hoogsteSd &&
-                gespeeldeInVenster.length >=
-                  speeldagenInVenster * Math.floor(verwachtePloegen / 2)));
-
-          const winnaar =
-            periodeAfgerond && klassement[0] ? klassement[0].ploeg : null;
-
-          let doorgeschovenTicketNaar = null;
-          if (winnaar) {
-            if (reedsToegekend.has(winnaar)) {
-              const vervanger = klassement.find((r) => !reedsToegekend.has(r.ploeg));
-              doorgeschovenTicketNaar = vervanger ? vervanger.ploeg : null;
-            } else {
-              reedsToegekend.add(winnaar);
-            }
-          }
-
-          return {
-            periode: v.periode,
-            titel: v.titel,
-            rangeLabel: `Speeldag ${v.min}–${v.max}`,
-            periodeAfgerond,
-            klassement,
-            winnaar,
-            doorgeschovenTicketNaar,
-          };
-        });
-      }
-
-      function renderPeriodesClient(reeks) {
-        const root = document.querySelector("[data-klassement-root]");
-        if (!root) return;
-
-        const ploegenRows = filterRecords(allData.ploegen, reeks, "ploegen");
-        const wedstrijdenRows = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
-        const periodes = berekenPeriodesClient(reeks, wedstrijdenRows, ploegenRows.length || 15);
-
-        const tabsBar = root.querySelector(".klassement-tabs-bar");
-        if (tabsBar) {
-          const periodeTabsHtml = periodes
-            .map((p) => {
-              const winnaarBadge = p.winnaar
-                ? `<span class="tab-winnaar-dot" title="Winnaar: ${escapeHtml(p.winnaar)}">🏆 ${escapeHtml(p.winnaar)}</span>`
-                : "";
-              return `<button
-                type="button"
-                class="periode-tab"
-                role="tab"
-                aria-selected="false"
-                data-periode-target="periode-${p.periode}"
-              >
-                <span>${escapeHtml(p.titel)}</span>
-                ${winnaarBadge}
-              </button>`;
-            })
-            .join("");
-
-          tabsBar.innerHTML = `<button
-            type="button"
-            class="periode-tab is-active"
-            role="tab"
-            aria-selected="true"
-            data-periode-target="algemeen"
-          >Algemeen</button>${periodeTabsHtml}`;
-        }
-
-        Array.from(root.querySelectorAll('[data-periode-panel^="periode-"]')).forEach((el) =>
-          el.remove()
-        );
-
-        const panelsHtml = periodes
-          .map((p) => {
-            const heeftMatchen = p.klassement.some((r) => r.gespeeld > 0);
-            const badgeHtml = p.winnaar
-              ? `<span class="periode-badge-winnaar">🏆 Periodetitel: ${escapeHtml(p.winnaar)}</span>`
-              : `<span class="periode-badge-pending">Nog bezig</span>`;
-
-            const doorschuifHtml = p.doorgeschovenTicketNaar
-              ? `<div class="periode-doorschuif">🎟️ Eindrondeticket schuift door naar <strong>${escapeHtml(p.doorgeschovenTicketNaar)}</strong></div>`
-              : "";
-
-            const bodyHtml = heeftMatchen
-              ? `<div class="periode-table-wrap"><table>
-                  <thead><tr>
-                    <th class="col-num">#</th>
-                    <th>Ploeg</th>
-                    <th class="col-num">G</th>
-                    <th class="col-num">W</th>
-                    <th class="col-num">G</th>
-                    <th class="col-num">V</th>
-                    <th class="col-num">DS</th>
-                    <th class="col-num">Ptn</th>
-                  </tr></thead>
-                  <tbody>${p.klassement
-                    .map((rij, idx) => {
-                      const rang = idx + 1;
-                      const rangPillCls =
-                        rang === 1 ? "periode-rang-pill is-top" : "periode-rang-pill";
-                      const isWinnaar = p.winnaar === rij.ploeg;
-                      const isDoorschuiver = p.doorgeschovenTicketNaar === rij.ploeg;
-                      const tags = [
-                        isWinnaar ? `<span class="mini-tag mini-winnaar">Periode</span>` : "",
-                        !isWinnaar && isDoorschuiver
-                          ? `<span class="mini-tag mini-ticket">Ticket</span>`
-                          : "",
-                      ].join("");
-                      const dsText = rij.ds > 0 ? `+${rij.ds}` : String(rij.ds);
-
-                      return `<tr class="${isWinnaar ? "row-periode-winnaar" : ""}">
-                        <td class="col-num"><span class="${rangPillCls}">${rang}</span></td>
-                        <td class="col-team"><span>${escapeHtml(rij.ploeg)}</span>${tags}</td>
-                        <td class="col-num">${rij.gespeeld}</td>
-                        <td class="col-num">${rij.winst}</td>
-                        <td class="col-num">${rij.gelijk}</td>
-                        <td class="col-num">${rij.verlies}</td>
-                        <td class="col-num">${escapeHtml(dsText)}</td>
-                        <td class="col-num col-pts">${rij.punten}</td>
-                      </tr>`;
-                    })
-                    .join("")}</tbody>
-                </table></div>`
-              : `<p class="periode-empty">Nog geen gespeelde wedstrijden in deze periode.</p>`;
-
-            return `<div class="periode-panel" data-periode-panel="periode-${p.periode}" hidden>
-              <article class="periode-card">
-                <header class="periode-card-head">
-                  <div>
-                    <h3>${escapeHtml(p.titel)} — ${escapeHtml(reeks)}</h3>
-                    <span class="periode-range">${escapeHtml(p.rangeLabel)}</span>
-                  </div>
-                  ${badgeHtml}
-                </header>
-                ${doorschuifHtml}
-                ${bodyHtml}
-              </article>
-            </div>`;
-          })
-          .join("");
-
-        root.insertAdjacentHTML("beforeend", panelsHtml);
-
-        const tabs = Array.from(root.querySelectorAll("[data-periode-target]"));
-        const panels = Array.from(root.querySelectorAll("[data-periode-panel]"));
-
-        tabs.forEach((tab) => {
-          tab.addEventListener("click", () => {
-            const target = tab.getAttribute("data-periode-target");
-            tabs.forEach((t) => {
-              const active = t === tab;
-              t.classList.toggle("is-active", active);
-              t.setAttribute("aria-selected", active ? "true" : "false");
-            });
-            panels.forEach((panel) => {
-              const match = panel.getAttribute("data-periode-panel") === target;
-              panel.classList.toggle("is-active", match);
-              if (match) {
-                panel.removeAttribute("hidden");
-              } else {
-                panel.setAttribute("hidden", "");
-              }
-            });
-          });
-        });
-      }
-
-      function renderStanden(reeks) {
-        const container = document.querySelector('[data-container="standen"]');
-        if (!container) return;
-        const allRows = filterRecords(allData.ploegen, reeks, "ploegen");
-        const reeksWedstrijden = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
-
-        if (!allRows.length) {
-          container.innerHTML = `<p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>`;
-          return;
-        }
-
-        const body = allRows
-          .map((r, i) => {
-            const rang = i + 1;
-            const rangClass = rang === 1 ? "rang-pill rang-top" : "rang-pill";
-            const isTop = rang === 1;
-            const trClass = isTop ? "stand-row-top" : "";
-
-            const rawTeam = pickFieldClient(r, ["ploeg", "team", "naam"], Object.values(r)[1] ?? "");
-            const ploegHtml = renderClubLinkHtml(rawTeam);
-            const g = escapeHtml(pickFieldClient(r, ["g", "gs", "gespeeld"], "0"));
-            const w = escapeHtml(pickFieldClient(r, ["w", "gewonnen"], "0"));
-            const gl = escapeHtml(pickFieldClient(r, ["gl", "gelijk"], "0"));
-            const v = escapeHtml(pickFieldClient(r, ["v", "verloren"], "0"));
-            const dv = escapeHtml(pickFieldClient(r, ["dv", "goals voor", "doelpunten voor"], "0"));
-            const dt = escapeHtml(pickFieldClient(r, ["dt", "goals tegen", "doelpunten tegen"], "0"));
-            const ds = escapeHtml(pickFieldClient(r, ["ds", "doelsaldo", "saldo"], "0"));
-            const formHtml = renderFormHtml(getTeamFormClient(rawTeam, reeksWedstrijden, 5));
-            const ptn = escapeHtml(pickFieldClient(r, ["punten", "ptn", "pts"], "0"));
-
-            return `<tr${trClass ? ` class="${trClass}"` : ""}>
-              <td class="col-center"><span class="${rangClass}">${rang}</span></td>
-              <td class="col-team">${ploegHtml}</td>
-              <td class="col-center">${g}</td>
-              <td class="col-center">${w}</td>
-              <td class="col-center">${gl}</td>
-              <td class="col-center">${v}</td>
-              <td class="col-center">${dv}</td>
-              <td class="col-center">${dt}</td>
-              <td class="col-center">${ds}</td>
-              <td class="col-center">${formHtml}</td>
-              <td class="col-right"><span class="pts-badge">${ptn}</span></td>
-            </tr>`;
-          })
-          .join("");
-
-        container.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr>
-            <th class="col-center">Rang</th>
-            <th>Ploeg</th>
-            <th class="col-center">G</th>
-            <th class="col-center">W</th>
-            <th class="col-center">GL</th>
-            <th class="col-center">V</th>
-            <th class="col-center">DV</th>
-            <th class="col-center">DT</th>
-            <th class="col-center">DS</th>
-            <th class="col-center">Vorm</th>
-            <th class="col-right">Punten</th>
-          </tr></thead>
-          <tbody>${body}</tbody>
-        </table></div>`;
-      }
-
-      function renderWedstrijden(reeks) {
-        const container = document.querySelector('[data-container="wedstrijden"]');
-        const metaEl = document.querySelector("[data-speeldag-info]");
-        if (!container) return;
-
-        const rows = filterRecords(allData.wedstrijden, reeks, "wedstrijden");
-
-        if (!rows.length) {
-          if (metaEl) metaEl.textContent = "";
-          container.innerHTML = `<p class="empty">Nog geen wedstrijden beschikbaar voor deze reeks.</p>`;
-          return;
-        }
-
-        const weekendMap = new Map();
-        for (const r of rows) {
-          const datumStr = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-          const fridayMs = getWeekendFridayStartMsClient(datumStr) || 0;
-          if (!weekendMap.has(fridayMs)) weekendMap.set(fridayMs, []);
-          weekendMap.get(fridayMs).push(r);
-        }
-
-        const sortedWeekends = Array.from(weekendMap.entries()).sort((a, b) => a[0] - b[0]);
-        let speeldagTeller = 0;
-
-        const groepen = sortedWeekends.map(([fridayMs, ruweMatchen], idx) => {
-          const matchen = sortMatchenOpDatumClient(ruweMatchen);
-          const isVolledigeSpeeldag = matchen.length >= 4;
-          if (isVolledigeSpeeldag) speeldagTeller += 1;
-
-          const weekendLabel = fridayMs
-            ? formatWeekendLabelClient(fridayMs, false)
-            : "Onbekend weekend";
-
-          const id = `sd-${idx + 1}`;
-          const knopLabel = isVolledigeSpeeldag
-            ? String(speeldagTeller)
-            : formatWeekendLabelClient(fridayMs, true);
-          const titel = isVolledigeSpeeldag ? `Speeldag ${speeldagTeller}` : "Inhaalweekend";
-
-          const heeftUitslagen = matchen.some((m) => parseScorePairClient(m) !== null);
-
-          return { id, knopLabel, titel, datum: weekendLabel, fridayMs, matchen, heeftUitslagen };
-        });
-
-        const laatstGespeeld = [...groepen].reverse().find((g) => g.heeftUitslagen);
-        const actieveGroep = laatstGespeeld ?? groepen[0];
-
-        if (metaEl && actieveGroep) {
-          metaEl.textContent = `${actieveGroep.titel} • ${actieveGroep.datum}`;
-        }
-
-        const knoppenHtml = groepen
-          .map((g) => {
-            const activeClass = g.id === actieveGroep.id ? "sd-btn active" : "sd-btn";
-            return `<button type="button" class="${activeClass}" data-sd-target="${escapeHtml(g.id)}" data-sd-info="${escapeHtml(`${g.titel} • ${g.datum}`)}">${escapeHtml(g.knopLabel)}</button>`;
-          })
-          .join("");
-
-        const panelsHtml = groepen
-          .map((g) => {
-            const hiddenClass = g.id === actieveGroep.id ? "table-wrap sd-panel" : "table-wrap sd-panel hidden";
-            if (!g.matchen.length) {
-              return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><p class="empty">Geen wedstrijden op deze speeldag.</p></div>`;
-            }
-
-            const rowsHtml = g.matchen
-              .map((r) => {
-                const rawDatum = pickFieldClient(r, ["datum", "speeldag", "ronde", "tijd"], "-").trim() || "-";
-                const datumWeergave = escapeHtml(rawDatum);
-                const thuis = renderClubLinkHtml(pickFieldClient(r, ["thuis", "thuisploeg", "home"], "-"));
-                const rawUitslag = pickFieldClient(r, ["uitslag", "score", "resultaat"], "").trim();
-                const gThuis = pickFieldClient(r, ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"], "").trim();
-                const gUit = pickFieldClient(r, ["goals uit", "uitgoals", "doelpunten uit", "uit goals"], "").trim();
-                const isGespeeld = rawUitslag !== "" || (gThuis !== "" && gUit !== "");
-                const uitslagTekst = escapeHtml(rawUitslag || `${gThuis} - ${gUit}`);
-                const uit = renderClubLinkHtml(pickFieldClient(r, ["uit", "uitploeg", "away"], "-"));
-
-                return `<tr>
-                  <td data-datum-volledig="${escapeHtml(rawDatum)}">${datumWeergave}</td>
-                  <td class="col-team">${thuis}</td>
-                  <td class="col-center">${
-                    isGespeeld
-                      ? `<span class="score-pill">${uitslagTekst}</span>`
-                      : `<span class="score-upcoming">vs</span>`
-                  }</td>
-                  <td class="col-team">${uit}</td>
-                </tr>`;
-              })
-              .join("");
-
-            return `<div class="${hiddenClass}" data-sd-panel="${escapeHtml(g.id)}"><table>
-              <thead><tr>
-                <th>Datum</th>
-                <th>Thuis</th>
-                <th class="col-center">Uitslag</th>
-                <th>Uit</th>
-              </tr></thead>
-              <tbody>${rowsHtml}</tbody>
-            </table></div>`;
-          })
-          .join("");
-
-        container.innerHTML = `<div class="speeldag-bar" role="tablist" aria-label="Kies een speeldag">${knoppenHtml}</div>${panelsHtml}`;
-
-        const sdBar = container.querySelector(".speeldag-bar");
-        const sdBtns = Array.from(container.querySelectorAll(".sd-btn"));
-        const sdPanels = Array.from(container.querySelectorAll(".sd-panel"));
-
-        const activeBtn = sdBar ? sdBar.querySelector(".sd-btn.active") : null;
-        if (activeBtn && sdBar && window.innerWidth <= 640) {
-          activeBtn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-        }
-
-        sdBtns.forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const targetId = btn.dataset.sdTarget;
-            sdBtns.forEach((b) => b.classList.toggle("active", b === btn));
-            if (window.innerWidth <= 640) {
-              btn.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-            }
-            sdPanels.forEach((p) => {
-              p.classList.toggle("hidden", p.dataset.sdPanel !== targetId);
-            });
-            if (metaEl && btn.dataset.sdInfo) {
-              metaEl.textContent = btn.dataset.sdInfo;
-            }
-          });
-        });
-      }
-
-      function populateKaartenPloegFilter(reeks) {
-        if (!kaartenPloegSelect) return;
-        const rows = filterRecords(allData.kaarten, reeks, "kaarten");
-        const ploegen = [
-          ...new Set(
-            rows
-              .map((r) => pickFieldClient(r, ["ploeg", "team", "club"], "").trim())
-              .filter((p) => p !== "" && p !== "-")
-          ),
-        ].sort((a, b) => a.localeCompare(b, "nl"));
-
-        const optionsHtml = [
-          `<option value="">Kies een ploeg...</option>`,
-          ...ploegen.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`),
-        ].join("");
-
-        kaartenPloegSelect.innerHTML = optionsHtml;
-        kaartenPloegSelect.value = "";
-      }
-
-      function renderKaarten(reeks, gekozenPloeg = "") {
-        const container = document.querySelector('[data-container="kaarten"]');
-        if (!container) return;
-        const allReeksRows = filterRecords(allData.kaarten, reeks, "kaarten");
-        const filterBar = document.querySelector("#kaarten .kaarten-filter-bar");
-
-        if (filterBar) {
-          filterBar.style.display = allReeksRows.length > 0 ? "" : "none";
-        }
-
-        if (!allReeksRows.length) {
-          if (kaartenCountEl) kaartenCountEl.textContent = "";
-          container.innerHTML = `<p class="empty">Nog geen kaarten geregistreerd voor deze reeks.</p>`;
-          return;
-        }
-
-        const targetPloeg = String(gekozenPloeg || "").trim().toLowerCase();
-
-        if (!targetPloeg) {
-          if (kaartenCountEl) {
-            kaartenCountEl.textContent = "Kies een ploeg";
-          }
-          container.innerHTML = `<p class="empty">Kies een ploeg in het dropdownmenu om de kaarten te bekijken.</p>`;
-          return;
-        }
-
-        const rows = allReeksRows.filter(
-          (r) =>
-            pickFieldClient(r, ["ploeg", "team", "club"], "")
-              .trim()
-              .toLowerCase() === targetPloeg
-        );
-
-        if (kaartenCountEl) {
-          kaartenCountEl.textContent = `${rows.length} ${rows.length === 1 ? "speler" : "spelers"}`;
-        }
-
-        if (!rows.length) {
-          container.innerHTML = `<p class="empty">Geen kaarten gevonden voor ${escapeHtml(gekozenPloeg)} in deze reeks.</p>`;
-          return;
-        }
-
-        const body = rows
-          .map((r) => {
-            const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
-            const ploeg = renderClubLinkHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
-            const geel = escapeHtml(pickFieldClient(r, ["geel", "gele kaarten", "yellow"], "0"));
-            const rood = escapeHtml(pickFieldClient(r, ["rood", "rode kaarten", "red"], "0"));
-            const laatsteGeelRaw = pickFieldClient(
-              r,
-              ["laatste gele kaart", "laatste geel", "laatste kaart", "datum geel"],
-              ""
-            ).trim();
-            const laatsteGeel = laatsteGeelRaw
-              ? escapeHtml(laatsteGeelRaw)
-              : `<span class="form-empty">—</span>`;
-
-            return `<tr>
-              <td class="col-team">${speler}</td>
-              <td>${ploeg}</td>
-              <td class="col-center"><span class="card-yellow">${geel}</span></td>
-              <td class="col-center"><span class="card-red">${rood}</span></td>
-              <td class="col-laatste-kaart">${laatsteGeel}</td>
-            </tr>`;
-          })
-          .join("");
-
-        container.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr>
-            <th>Speler</th>
-            <th>Ploeg</th>
-            <th class="col-center">Geel</th>
-            <th class="col-center">Rood</th>
-            <th>Laatste gele kaart</th>
-          </tr></thead>
-          <tbody>${body}</tbody>
-        </table></div>`;
-      }
-
-      function renderTopschutters(reeks) {
-        const container = document.querySelector('[data-container="topschutters"]');
-        if (!container) return;
-        const rows = filterRecords(allData.topschutters, reeks, "topschutters");
-
-        if (!rows.length) {
-          container.innerHTML = `<p class="empty">Nog geen topschutters geregistreerd voor deze reeks.</p>`;
-          return;
-        }
-
-        const body = rows
-          .map((r) => {
-            const speler = escapeHtml(pickFieldClient(r, ["speler", "naam", "player"], Object.values(r)[0] ?? ""));
-            const ploeg = renderClubLinkHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
-            const doelpunten = escapeHtml(pickFieldClient(r, ["doelpunten", "goals", "treffers"], "0"));
-
-            return `<tr>
-              <td class="col-team">${speler}</td>
-              <td>${ploeg}</td>
-              <td class="col-right"><span class="pts-badge">${doelpunten}</span></td>
-            </tr>`;
-          })
-          .join("");
-
-        container.innerHTML = `<div class="table-wrap"><table>
-          <thead><tr>
-            <th>Speler</th>
-            <th>Ploeg</th>
-            <th class="col-right">Doelpunten</th>
-          </tr></thead>
-          <tbody>${body}</tbody>
-        </table></div>`;
-      }
-
-      function resolveReeksFromParam(param) {
-        if (!param) return null;
-        const rawLower = String(param).trim().toLowerCase();
-        const paramSlug = slugify(param);
-
-        return (
-          reeksenList.find(
-            (r) => String(r).trim().toLowerCase() === rawLower || slugify(r) === paramSlug
-          ) ?? null
-        );
-      }
-
-      function applyReeks(reeks, syncUrl = true) {
-        if (!reeks) return;
-        huidigeReeks = reeks;
-        titelEls.forEach((el) => {
-          el.textContent = reeks;
-        });
-        document.title = `MatchPulse — ${reeks}`;
-
-        if (selectEl) {
-          selectEl.value = reeks;
-        }
-
-        dropdownItems.forEach((link) => {
-          link.classList.toggle("active", link.getAttribute("data-reeks-name") === reeks);
-        });
-
-        if (syncUrl && window.history && window.history.replaceState) {
-          const url = new URL(window.location.href);
-          url.searchParams.set("reeks", slugify(reeks));
-          window.history.replaceState({}, "", `${url.pathname}?${url.searchParams.toString()}`);
-        }
-
-        renderStanden(reeks);
-        renderPeriodesClient(reeks);
-        renderWedstrijden(reeks);
-        populateKaartenPloegFilter(reeks);
-        renderKaarten(reeks, "");
-        renderTopschutters(reeks);
-      }
-
-      function navigateToReeks(reeks) {
-        if (!reeks) return;
-        const targetUrl = `/reeksen?reeks=${encodeURIComponent(slugify(reeks))}`;
-        window.location.assign(targetUrl);
-      }
-
-      if (kaartenPloegSelect) {
-        kaartenPloegSelect.addEventListener("change", () => {
-          renderKaarten(huidigeReeks, kaartenPloegSelect.value);
-        });
-      }
-
-      if (copyLinkBtn) {
-        copyLinkBtn.addEventListener("click", async () => {
-          const shareUrl = `${window.location.origin}/reeksen?reeks=${encodeURIComponent(slugify(huidigeReeks))}`;
-          try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              await navigator.clipboard.writeText(shareUrl);
-            } else {
-              const tmp = document.createElement("textarea");
-              tmp.value = shareUrl;
-              document.body.appendChild(tmp);
-              tmp.select();
-              document.execCommand("copy");
-              document.body.removeChild(tmp);
-            }
-            copyLinkBtn.textContent = "Link gekopieerd!";
-            copyLinkBtn.classList.add("copied");
-            setTimeout(() => {
-              copyLinkBtn.textContent = "Kopieer link";
-              copyLinkBtn.classList.remove("copied");
-            }, 1800);
-          } catch {
-            copyLinkBtn.textContent = "Kopiëren mislukt";
-            setTimeout(() => {
-              copyLinkBtn.textContent = "Kopieer link";
-            }, 1800);
-          }
-        });
-      }
-
-      window.addEventListener("resize", syncDatumCellsForViewport, { passive: true });
-
-      const initialUrlParams = new URLSearchParams(window.location.search);
-      const matchedReeks = resolveReeksFromParam(initialUrlParams.get("reeks"));
-      const startReeks = matchedReeks || huidigeReeks || allData.standaardReeks;
-
-      applyReeks(startReeks, false);
-
       if (selectEl) {
         selectEl.addEventListener("change", () => {
-          navigateToReeks(selectEl.value);
+          const gekozen = selectEl.value;
+          const nextSlug = slugifyClient(gekozen);
+          try {
+            if (nextSlug && gekozen) {
+              localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({ slug: nextSlug, label: gekozen })
+              );
+            }
+          } catch {}
+          window.location.href = `/reeksen?reeks=${encodeURIComponent(nextSlug)}`;
         });
       }
+
+      const tabButtons = Array.from(document.querySelectorAll(".tab-btn[data-tab]"));
+      const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
+
+      function activateTab(tabName) {
+        tabButtons.forEach((btn) => {
+          const isActive = btn.getAttribute("data-tab") === tabName;
+          btn.classList.toggle("active", isActive);
+          btn.setAttribute("aria-selected", String(isActive));
+        });
+        tabPanels.forEach((panel) => {
+          panel.classList.toggle("active", panel.id === `panel-${tabName}`);
+        });
+      }
+
+      tabButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const tab = btn.getAttribute("data-tab");
+          if (tab) activateTab(tab);
+        });
+      });
     })();
   </script>
 </BaseLayout>
