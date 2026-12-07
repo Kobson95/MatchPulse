@@ -330,4 +330,3 @@ export async function loadVoetbalscoresData() {
     homepageTeksten: parseKeyValueRows(homepageResult.records),
   };
 }
-```[cite: 12]
