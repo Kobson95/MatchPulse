@@ -7,7 +7,7 @@ import {
   REEKSEN,
   STANDAARD_REEKS,
   filterByReeks,
-  loadMatchPulseData,
+  loadVoetbalscoresData,
   pickField,
   toNumber,
   verrijkWedstrijdenMetSpeeldag,
@@ -67,7 +67,7 @@ let alleTopschutters: Record<string, string>[] = [];
 let foutmelding = "";
 
 try {
-  const data = await loadMatchPulseData();
+  const data = await loadVoetbalscoresData();
   if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
     actueleReeksen = [...data.reeksen];
   }
@@ -433,9 +433,6 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
         });
       });
 
-      // Op statische builds toont /reeksen/index.html standaard 1e Provinciale.
-      // Als er een ?reeks= parameter in de URL staat die afwijkt van de pre-rendered reeks,
-      // passen we direct de titel en opgeslagen reeks aan en synchroniseren we de select.
       try {
         const params = new URLSearchParams(window.location.search);
         const paramReeks = params.get("reeks");
@@ -460,3 +457,6 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
     })();
   </script>
 </BaseLayout>
+```[cite: 2, 3, 4, 5]
+
+Push deze versie naar `main` en kijk of de build nu groen wordt!
