@@ -1,17 +1,18 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import StandenTabel from "../components/StandenTabel.astro";
+import StandenTabel, { type PloegRij } from "../components/StandenTabel.astro";
 import KlassementMetPeriodes from "../components/KlassementMetPeriodes.astro";
 import WedstrijdenOverzicht from "../components/WedstrijdenOverzicht.astro";
 import {
   REEKSEN,
   STANDAARD_REEKS,
   filterByReeks,
-  loadVoetbalscoresData,
+  loadMatchPulseData,
   pickField,
   toNumber,
   verrijkWedstrijdenMetSpeeldag,
 } from "../lib/sheets";
+import { berekenPeriodetitels } from "../lib/stats";
 
 function slugifyReeks(naam: string): string {
   return String(naam || "")
@@ -21,7 +22,7 @@ function slugifyReeks(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function normalizeReeksName(rawValue: string, beschikbareReeksen: string[]): string {
+function normalizeReeksName(rawValue: string, beschikbareReeksen: readonly string[]): string {
   const cleaned = String(rawValue || "").trim();
   if (!cleaned) return beschikbareReeksen[0] || STANDAARD_REEKS;
 
@@ -38,6 +39,26 @@ function normalizeReeksName(rawValue: string, beschikbareReeksen: string[]): str
   return cleaned;
 }
 
+function bouwStanden(ploegenRows: Record<string, string>[]): PloegRij[] {
+  return ploegenRows.map((rij, idx) => {
+    const dv = toNumber(pickField(rij, ["dv", "goals voor", "doelpunten voor"], "0"));
+    const dt = toNumber(pickField(rij, ["dt", "goals tegen", "doelpunten tegen"], "0"));
+    const dsRaw = pickField(rij, ["ds", "doelsaldo", "saldo"], "");
+    return {
+      rang: idx + 1,
+      ploeg: pickField(rij, ["ploeg", "team", "naam"], "Onbekend").trim(),
+      g: toNumber(pickField(rij, ["gs", "gespeeld", "g"], "0")),
+      w: toNumber(pickField(rij, ["w", "gewonnen"], "0")),
+      gl: toNumber(pickField(rij, ["gl", "gelijk", "g_gelijk"], "0")),
+      v: toNumber(pickField(rij, ["v", "verloren"], "0")),
+      dv,
+      dt,
+      ds: dsRaw !== "" ? toNumber(dsRaw) : dv - dt,
+      punten: toNumber(pickField(rij, ["punten", "ptn", "pts"], "0")),
+    };
+  });
+}
+
 let actueleReeksen: string[] = [...REEKSEN];
 let allePloegen: Record<string, string>[] = [];
 let alleWedstrijden: Record<string, string>[] = [];
@@ -46,9 +67,9 @@ let alleTopschutters: Record<string, string>[] = [];
 let foutmelding = "";
 
 try {
-  const data = await loadVoetbalscoresData();
+  const data = await loadMatchPulseData();
   if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
-    actueleReeksen = data.reeksen.filter(Boolean);
+    actueleReeksen = [...data.reeksen];
   }
   allePloegen = Array.isArray(data?.ploegen) ? data.ploegen : [];
   alleWedstrijden = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
@@ -59,35 +80,20 @@ try {
     "De gegevens uit het spreadsheet konden niet worden geladen. Controleer de verbinding of probeer later opnieuw.";
 }
 
-if (actueleReeksen.length === 0) {
-  actueleReeksen = [...REEKSEN];
-}
-
 const queryReeksParam = Astro.url.searchParams.get("reeks") || "";
 const gekozenReeks = normalizeReeksName(queryReeksParam, actueleReeksen);
 
-const ploegenInReeks = Array.isArray(filterByReeks(allePloegen, gekozenReeks, "ploegen"))
-  ? filterByReeks(allePloegen, gekozenReeks, "ploegen")
-  : [];
+const ploegenInReeks = filterByReeks(allePloegen, gekozenReeks, "ploegen");
+const standenInReeks = bouwStanden(ploegenInReeks);
+const wedstrijdenInReeks = filterByReeks(alleWedstrijden, gekozenReeks, "wedstrijden");
+const verrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(wedstrijdenInReeks);
+const periodesInReeks = berekenPeriodetitels(
+  verrijkteWedstrijden,
+  ploegenInReeks.length
+);
 
-const wedstrijdenInReeks = Array.isArray(
-  filterByReeks(alleWedstrijden, gekozenReeks, "wedstrijden")
-)
-  ? filterByReeks(alleWedstrijden, gekozenReeks, "wedstrijden")
-  : [];
-
-const verrijkteRaw = verrijkWedstrijdenMetSpeeldag(wedstrijdenInReeks);
-const verrijkteWedstrijden = Array.isArray(verrijkteRaw) ? verrijkteRaw : [];
-
-const kaartenInReeks = Array.isArray(filterByReeks(alleKaarten, gekozenReeks, "kaarten"))
-  ? filterByReeks(alleKaarten, gekozenReeks, "kaarten")
-  : [];
-
-const topschuttersInReeks = Array.isArray(
-  filterByReeks(alleTopschutters, gekozenReeks, "topschutters")
-)
-  ? filterByReeks(alleTopschutters, gekozenReeks, "topschutters")
-  : [];
+const kaartenInReeks = filterByReeks(alleKaarten, gekozenReeks, "kaarten");
+const topschuttersInReeks = filterByReeks(alleTopschutters, gekozenReeks, "topschutters");
 
 const gesorteerdeTopschutters = [...topschuttersInReeks].sort(
   (a, b) =>
@@ -256,7 +262,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       <div class="reeksen-banner">
         <div>
           <span class="reeksen-kicker">Provinciaal voetbal • Antwerpen</span>
-          <h1>{gekozenReeks}</h1>
+          <h1 data-reeks-titel>{gekozenReeks}</h1>
           <p class="reeksen-sub">
             Klassement, speeldagen, topschutters en kaarten voor deze reeks.
           </p>
@@ -290,11 +296,9 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       {foutmelding && <div class="error-alert">{foutmelding}</div>}
 
       <div id="panel-klassement" class="tab-panel active" role="tabpanel">
-        <StandenTabel ploegen={ploegenInReeks} wedstrijden={wedstrijdenInReeks} />
-        <KlassementMetPeriodes
-          ploegen={ploegenInReeks}
-          wedstrijden={wedstrijdenInReeks}
-        />
+        <KlassementMetPeriodes periodes={periodesInReeks} reeksNaam={gekozenReeks}>
+          <StandenTabel reeks={gekozenReeks} standen={standenInReeks} />
+        </KlassementMetPeriodes>
       </div>
 
       <div id="panel-wedstrijden" class="tab-panel" role="tabpanel">
@@ -369,7 +373,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
     </div>
   </section>
 
-  <script is:inline define:vars={{ gekozenReeks }}>
+  <script is:inline define:vars={{ gekozenReeks, actueleReeksen }}>
     (function () {
       const STORAGE_KEY = "voetbalscores_last_reeks";
 
@@ -428,6 +432,31 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           if (tab) activateTab(tab);
         });
       });
+
+      // Op statische builds toont /reeksen/index.html standaard 1e Provinciale.
+      // Als er een ?reeks= parameter in de URL staat die afwijkt van de pre-rendered reeks,
+      // passen we direct de titel en opgeslagen reeks aan en synchroniseren we de select.
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const paramReeks = params.get("reeks");
+        if (paramReeks) {
+          const paramSlug = slugifyClient(paramReeks);
+          const lijst = Array.isArray(actueleReeksen) ? actueleReeksen : [];
+          const match =
+            lijst.find((r) => slugifyClient(r) === paramSlug) ||
+            lijst.find((r) => String(r).toLowerCase() === String(paramReeks).trim().toLowerCase());
+
+          if (match && slugifyClient(match) !== slugifyClient(gekozenReeks)) {
+            const h1 = document.querySelector("[data-reeks-titel]");
+            if (h1) h1.textContent = match;
+            if (selectEl) selectEl.value = match;
+            localStorage.setItem(
+              STORAGE_KEY,
+              JSON.stringify({ slug: slugifyClient(match), label: match })
+            );
+          }
+        }
+      } catch {}
     })();
   </script>
 </BaseLayout>
