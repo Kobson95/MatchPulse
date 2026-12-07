@@ -206,13 +206,14 @@ const kaartenPerPloegGroepen: {
       font-size: 0.9rem;
     }
 
-    /* Speeldag-uitslagenblok onder de standen */
+    /* Speeldag-uitslagenblok in dezelfde stijl als StandenTabel */
     .sd-card {
+      position: relative;
       background: linear-gradient(180deg, rgba(17, 26, 46, 0.96), rgba(11, 18, 33, 0.98));
       border: 1px solid rgba(148, 163, 184, 0.14);
       border-radius: 18px;
-      padding: 1.15rem 1.3rem;
-      margin-bottom: 1.35rem;
+      padding: 1.15rem 1.3rem 1.1rem;
+      margin-bottom: 1.4rem;
       box-shadow:
         0 18px 40px -20px rgba(0, 0, 0, 0.65),
         inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
@@ -223,114 +224,145 @@ const kaartenPerPloegGroepen: {
       align-items: center;
       justify-content: space-between;
       gap: 0.75rem;
+      padding-bottom: 0.85rem;
+      margin-bottom: 0.9rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
       flex-wrap: wrap;
-      margin-bottom: 0.85rem;
     }
 
     .sd-title-wrap {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: 0.65rem;
     }
 
     .sd-accent {
       width: 4px;
-      height: 1.1rem;
+      height: 1.15rem;
       border-radius: 999px;
-      background: #22c55e;
+      background: linear-gradient(180deg, #4ade80, #16a34a);
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.45);
     }
 
     .sd-head h2 {
       margin: 0;
-      font-size: 1.05rem;
+      font-size: 1.08rem;
       font-weight: 750;
       letter-spacing: -0.015em;
+      color: var(--text, #f8fafc);
     }
 
     .sd-meta {
-      font-size: 0.8rem;
-      color: var(--text-muted);
-      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      padding: 0.25rem 0.68rem;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.08);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      color: var(--text-muted, #94a3b8);
+      font-size: 0.78rem;
+      font-weight: 650;
       font-variant-numeric: tabular-nums;
     }
 
     .sd-strip-wrap {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 0.6rem;
       margin-bottom: 0.95rem;
+      min-width: 0;
     }
 
     .sd-strip-label {
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: var(--text-muted);
+      font-size: 0.74rem;
+      font-weight: 750;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted, #94a3b8);
       white-space: nowrap;
-      margin-right: 0.15rem;
+      flex-shrink: 0;
+    }
+
+    .sd-strip-scroll {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      -webkit-overflow-scrolling: touch;
+      mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+      padding-right: 1.5rem;
+    }
+
+    .sd-strip-scroll::-webkit-scrollbar {
+      display: none;
     }
 
     .sd-strip {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
-      overflow-x: auto;
-      padding-bottom: 0.25rem;
-      scrollbar-width: thin;
+      gap: 0.32rem;
     }
 
     .sd-num-btn {
       flex-shrink: 0;
-      min-width: 2.15rem;
-      height: 2.15rem;
-      padding: 0 0.55rem;
-      border-radius: 9px;
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      background: rgba(15, 23, 42, 0.9);
+      min-width: 2rem;
+      height: 1.95rem;
+      padding: 0 0.5rem;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      background: rgba(148, 163, 184, 0.08);
       color: #cbd5e1;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 750;
       font-variant-numeric: tabular-nums;
       cursor: pointer;
-      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
     }
 
     .sd-num-btn:hover {
-      color: #ffffff;
-      border-color: rgba(34, 197, 94, 0.45);
-      background: rgba(255, 255, 255, 0.05);
+      color: #f8fafc;
+      border-color: rgba(34, 197, 94, 0.42);
+      background: rgba(255, 255, 255, 0.06);
     }
 
     .sd-num-btn.is-active {
-      background: #22c55e;
+      background: linear-gradient(135deg, #22c55e, #16a34a);
       color: #052e16;
-      border-color: transparent;
+      border-color: rgba(134, 239, 172, 0.5);
       font-weight: 800;
+      box-shadow: 0 4px 12px rgba(34, 197, 94, 0.3);
     }
 
     .sd-matches-list {
       display: flex;
       flex-direction: column;
-      border-top: 1px solid rgba(148, 163, 184, 0.12);
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
     }
 
     .sd-match-row {
       display: grid;
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       align-items: center;
-      gap: 0.75rem;
-      padding: 0.68rem 0.35rem;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-      font-size: 0.88rem;
+      gap: 0.85rem;
+      padding: 0.68rem 0.45rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.09);
+      font-size: 0.87rem;
+      transition: background-color 0.14s ease;
     }
 
     .sd-match-row:last-child {
       border-bottom: none;
     }
 
+    .sd-match-row:hover {
+      background: rgba(255, 255, 255, 0.035);
+    }
+
     .sd-team-home {
       text-align: right;
-      font-weight: 650;
-      color: #f1f5f9;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -338,11 +370,20 @@ const kaartenPerPloegGroepen: {
 
     .sd-team-away {
       text-align: left;
-      font-weight: 650;
-      color: #f1f5f9;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+
+    .sd-club-link,
+    .sd-club-naam {
+      font-weight: 650;
+      color: #f1f5f9;
+      transition: color 0.14s ease;
+    }
+
+    .sd-club-link:hover {
+      color: #4ade80;
     }
 
     .sd-score-pill {
@@ -350,15 +391,16 @@ const kaartenPerPloegGroepen: {
       align-items: center;
       justify-content: center;
       min-width: 4.35rem;
-      padding: 0.26rem 0.68rem;
-      border-radius: 8px;
+      padding: 0.25rem 0.68rem;
+      border-radius: 9px;
       background: rgba(148, 163, 184, 0.1);
-      border: 1px solid rgba(148, 163, 184, 0.18);
+      border: 1px solid rgba(148, 163, 184, 0.16);
       color: #e2e8f0;
       font-size: 0.84rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
 
     .sd-score-pill.is-played {
@@ -368,9 +410,9 @@ const kaartenPerPloegGroepen: {
     }
 
     .sd-score-pill.is-pending {
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       font-weight: 650;
-      color: var(--text-muted);
+      color: var(--text-muted, #94a3b8);
     }
 
     .extra-card {
@@ -564,6 +606,7 @@ const kaartenPerPloegGroepen: {
       .sd-match-row {
         gap: 0.45rem;
         font-size: 0.83rem;
+        padding: 0.58rem 0.25rem;
       }
     }
   </style>
@@ -626,8 +669,10 @@ const kaartenPerPloegGroepen: {
             </div>
 
             <div class="sd-strip-wrap">
-              <span class="sd-strip-label">Speeldag:</span>
-              <div class="sd-strip" data-speeldag-strip role="group" aria-label="Kies speeldag"></div>
+              <span class="sd-strip-label">Speeldag</span>
+              <div class="sd-strip-scroll">
+                <div class="sd-strip" data-speeldag-strip role="group" aria-label="Kies speeldag"></div>
+              </div>
             </div>
 
             <div class="sd-matches-list" data-speeldag-uitslagen>
@@ -788,6 +833,15 @@ const kaartenPerPloegGroepen: {
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
+      }
+
+      function renderClubNaamHtml(ploeg) {
+        const clean = normalizeTeamClient(ploeg);
+        const slug = slugifyClient(clean);
+        if (slug) {
+          return `<a href="/clubs/${encodeURIComponent(slug)}" class="sd-club-link" title="${escapeHtml(clean)}">${escapeHtml(clean)}</a>`;
+        }
+        return `<span class="sd-club-naam" title="${escapeHtml(clean)}">${escapeHtml(clean)}</span>`;
       }
 
       function renderGeelBadgeHtml(aantal) {
@@ -1284,9 +1338,9 @@ const kaartenPerPloegGroepen: {
             const scoreClass = isPlayed ? "sd-score-pill is-played" : "sd-score-pill is-pending";
 
             return `<div class="sd-match-row">
-              <span class="sd-team-home" title="${escapeHtml(w.thuis)}">${escapeHtml(w.thuis)}</span>
+              <span class="sd-team-home">${renderClubNaamHtml(w.thuis)}</span>
               <span class="${scoreClass}">${escapeHtml(scoreLabel)}</span>
-              <span class="sd-team-away" title="${escapeHtml(w.uit)}">${escapeHtml(w.uit)}</span>
+              <span class="sd-team-away">${renderClubNaamHtml(w.uit)}</span>
             </div>`;
           })
           .join("");
