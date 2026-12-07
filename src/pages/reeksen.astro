@@ -429,7 +429,7 @@ const kaartenPerPloegGroepen: {
       color: var(--text-muted, #94a3b8);
     }
 
-    /* Volledig wedstrijden- en uitslagenoverzicht in tab Wedstrijden */
+    /* Volledig wedstrijden- en uitslagenoverzicht in WedstrijdenOverzicht */
     .wo-shell {
       display: flex;
       flex-direction: column;
@@ -444,6 +444,10 @@ const kaartenPerPloegGroepen: {
       flex-wrap: wrap;
       padding-bottom: 0.85rem;
       border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    .wo-toolbar .sd-strip {
+      margin-bottom: 0;
     }
 
     .wo-filter-group {
@@ -801,30 +805,6 @@ const kaartenPerPloegGroepen: {
 
         <div id="panel-wedstrijden" class="tab-panel" role="tabpanel">
           <WedstrijdenOverzicht reeks={startReeksLabel} wedstrijden={verrijkteWedstrijden} />
-
-          <section class="sd-card" aria-label="Alle wedstrijden en uitslagen">
-            <div class="sd-head">
-              <div class="sd-title-wrap">
-                <span class="sd-accent" aria-hidden="true"></span>
-                <h2 data-wedstrijden-titel>Wedstrijden & Uitslagen — {startReeksLabel}</h2>
-              </div>
-              <span class="sd-meta" data-wedstrijden-meta></span>
-            </div>
-
-            <div class="wo-toolbar">
-              <div class="wo-filter-group" role="group" aria-label="Filter wedstrijden">
-                <button type="button" class="wo-filter-btn is-active" data-wo-filter="alle">Alle</button>
-                <button type="button" class="wo-filter-btn" data-wo-filter="gespeeld">Uitslagen</button>
-                <button type="button" class="wo-filter-btn" data-wo-filter="nog">Nog te spelen</button>
-              </div>
-
-              <div class="sd-strip" data-wo-speeldag-strip role="group" aria-label="Spring naar speeldag"></div>
-            </div>
-
-            <div class="wo-shell" data-wo-groepen>
-              <p class="empty-state">Nog geen wedstrijden beschikbaar voor deze reeks.</p>
-            </div>
-          </section>
         </div>
 
         <div id="panel-topschutters" class="tab-panel" role="tabpanel">
