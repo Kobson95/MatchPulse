@@ -1,16 +1,17 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import {
-  loadMatchPulseData,
+  REEKSEN,
+  loadVoetbalscoresData,
   pickField,
-  filterByReeks,
+  toNumber,
   toPloegCoords,
   verrijkWedstrijdenMetSpeeldag,
 } from "../../lib/sheets";
 import {
-  bouwPloegenMap,
-  berekenKilometervreter,
-  controleerDerby,
+  berekenVormReeks,
+  vindVorigeEnVolgendeWedstrijd,
+  type VormItem,
 } from "../../lib/stats";
 
 function slugifyClub(naam: string): string {
@@ -22,1107 +23,618 @@ function slugifyClub(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function parseScorePair(
-  row: Record<string, string>
-): { goalsThuis: number; goalsUit: number; label: string } | null {
-  const rawUitslag = pickField(row, ["uitslag", "score", "resultaat"], "").trim();
-  const gThuisRaw = pickField(
-    row,
-    ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
-    ""
-  ).trim();
-  const gUitRaw = pickField(
-    row,
-    ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
-    ""
-  ).trim();
-
-  if (gThuisRaw !== "" && gUitRaw !== "") {
-    const gt = Number(gThuisRaw.replace(/[^\d-]/g, ""));
-    const gu = Number(gUitRaw.replace(/[^\d-]/g, ""));
-    if (!Number.isNaN(gt) && !Number.isNaN(gu)) {
-      return {
-        goalsThuis: gt,
-        goalsUit: gu,
-        label: rawUitslag || `${gt} - ${gu}`,
-      };
-    }
-  }
-
-  if (rawUitslag) {
-    const match = rawUitslag.match(/(\d+)\s*[-–:]\s*(\d+)/);
-    if (match) {
-      return {
-        goalsThuis: Number(match[1]),
-        goalsUit: Number(match[2]),
-        label: rawUitslag,
-      };
-    }
-  }
-
-  return null;
+function slugifyReeks(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
-export async function getStaticPaths() {
-  const toSlug = (naam: string): string =>
-    String(naam || "")
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "");
+function maakGoogleMapsRouteUrl(adres: string, naam: string): string {
+  const bestemming = adres.trim() ? `${naam} ${adres}`.trim() : naam.trim();
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(bestemming)}`;
+}
 
-  let reeksen: string[] = [];
-  let ploegenRows: Record<string, string>[] = [];
-  let wedstrijdenRows: Record<string, string>[] = [];
-  let topschuttersRows: Record<string, string>[] = [];
-  let standaardReeks = "";
+const rawSlug = String(Astro.params.slug || "").trim();
+const targetSlug = slugifyClub(rawSlug);
 
-  try {
-    const data = await loadMatchPulseData();
-    reeksen = Array.isArray(data?.reeksen) ? data.reeksen : [];
-    ploegenRows = Array.isArray(data?.ploegen) ? data.ploegen : [];
-    wedstrijdenRows = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
-    topschuttersRows = Array.isArray(data?.topschutters) ? data.topschutters : [];
-    standaardReeks = data?.standaardReeks || reeksen[0] || "";
-  } catch {
-    // Veilige fallback bij build
+let actueleReeksen: string[] = [...REEKSEN];
+let clubNaam = rawSlug ? rawSlug.replace(/-/g, " ") : "Onbekende club";
+let clubReeks = "";
+let clubAdres = "";
+let clubLat: number | null = null;
+let clubLng: number | null = null;
+let gevonden = false;
+
+let rangschikking: string | number = "—";
+let gespeeldAantal: string | number = "—";
+let gewonnenAantal: string | number = "—";
+let gelijkAantal: string | number = "—";
+let verlorenAantal: string | number = "—";
+let doelpuntenVoor: string | number = "—";
+let doelpuntenTegen: string | number = "—";
+let doelsaldo: string | number = "—";
+let puntenAantal: string | number = "—";
+
+let vormReeks: VormItem[] = [];
+let vorigeWedstrijd = null;
+let volgendeWedstrijd = null;
+let clubWedstrijden: {
+  datum: string;
+  speeldag: number;
+  thuis: string;
+  uit: string;
+  uitslag: string;
+  gespeeld: boolean;
+}[] = [];
+let clubTopschutters: { speler: string; goals: number }[] = [];
+let clubKaarten: { speler: string; geel: number; rood: number }[] = [];
+
+try {
+  const data = await loadVoetbalscoresData();
+  if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
+    actueleReeksen = data.reeksen;
   }
 
-  const clubMap = new Map<
-    string,
-    { naam: string; reeks: string; slug: string; adres: string }
-  >();
+  const ploegenRows = Array.isArray(data?.ploegen) ? data.ploegen : [];
+  const wedstrijdenRows = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
+  const topschuttersRows = Array.isArray(data?.topschutters) ? data.topschutters : [];
+  const kaartenRows = Array.isArray(data?.kaarten) ? data.kaarten : [];
 
   for (const row of ploegenRows) {
     const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
-    if (!naam) continue;
-    const reeks = pickField(row, ["reeks", "divisie", "competitie"], standaardReeks).trim();
-    const adres = pickField(row, ["adres", "address", "terrein", "locatie"], "").trim();
-    const slug = toSlug(naam);
-    if (slug && !clubMap.has(slug)) {
-      clubMap.set(slug, { naam, reeks, slug, adres });
+    if (naam && slugifyClub(naam) === targetSlug) {
+      clubNaam = naam;
+      clubReeks = pickField(row, ["reeks", "divisie", "competitie"], "").trim();
+      gevonden = true;
+      break;
     }
   }
 
-  for (const row of wedstrijdenRows) {
-    const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
-    const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
-    const reeks = pickField(row, ["reeks", "divisie", "competitie"], standaardReeks).trim();
-
-    for (const naam of [thuis, uit]) {
-      if (!naam) continue;
-      const slug = toSlug(naam);
-      if (slug && !clubMap.has(slug)) {
-        clubMap.set(slug, { naam, reeks, slug, adres: "" });
+  if (!gevonden) {
+    for (const row of wedstrijdenRows) {
+      for (const veld of [
+        pickField(row, ["thuis", "thuisploeg", "home"], "").trim(),
+        pickField(row, ["uit", "uitploeg", "away"], "").trim(),
+      ]) {
+        if (veld && slugifyClub(veld) === targetSlug) {
+          clubNaam = veld;
+          clubReeks = pickField(row, ["reeks", "divisie", "competitie"], "").trim();
+          gevonden = true;
+          break;
+        }
       }
+      if (gevonden) break;
     }
   }
 
-  return Array.from(clubMap.values()).map((club) => ({
-    params: { slug: club.slug },
-    props: {
-      clubNaam: club.naam,
-      clubReeks: club.reeks || standaardReeks,
-      clubAdres: club.adres,
-      reeksen,
-      ploegenRows,
-      wedstrijdenRows,
-      topschuttersRows,
-    },
+  const coordsList = ploegenRows.map(toPloegCoords);
+  const matchCoord = coordsList.find((c) => slugifyClub(c.naam) === targetSlug);
+  if (matchCoord) {
+    clubAdres = matchCoord.adres;
+    clubLat = matchCoord.lat;
+    clubLng = matchCoord.lng;
+    if (!clubReeks && matchCoord.reeks) {
+      clubReeks = matchCoord.reeks;
+    }
+  }
+
+  if (clubReeks) {
+    const reeksPloegen = ploegenRows
+      .filter(
+        (row) =>
+          pickField(row, ["reeks", "divisie", "competitie"], "")
+            .trim()
+            .toLowerCase() === clubReeks.toLowerCase() &&
+          pickField(row, ["ploeg", "team", "naam", "club"], "").trim() !== ""
+      )
+      .sort((a, b) => {
+        const ptnDiff =
+          toNumber(pickField(b, ["punten", "ptn", "pts"], "0")) -
+          toNumber(pickField(a, ["punten", "ptn", "pts"], "0"));
+        if (ptnDiff !== 0) return ptnDiff;
+        const wDiff =
+          toNumber(pickField(b, ["w", "gewonnen"], "0")) -
+          toNumber(pickField(a, ["w", "gewonnen"], "0"));
+        if (wDiff !== 0) return wDiff;
+        const dsDiff =
+          toNumber(pickField(b, ["ds", "doelsaldo", "saldo"], "0")) -
+          toNumber(pickField(a, ["ds", "doelsaldo", "saldo"], "0"));
+        if (dsDiff !== 0) return dsDiff;
+        return pickField(a, ["ploeg", "team", "naam", "club"], "").localeCompare(
+          pickField(b, ["ploeg", "team", "naam", "club"], ""),
+          "nl"
+        );
+      });
+
+    const idx = reeksPloegen.findIndex(
+      (row) =>
+        slugifyClub(pickField(row, ["ploeg", "team", "naam", "club"], "")) ===
+        targetSlug
+    );
+    if (idx >= 0) {
+      const rij = reeksPloegen[idx];
+      rangschikking = idx + 1;
+      gespeeldAantal = pickField(rij, ["gs", "gespeeld", "wed", "m"], "—");
+      gewonnenAantal = pickField(rij, ["w", "gewonnen", "v_w"], "—");
+      gelijkAantal = pickField(rij, ["g", "gelijk", "d"], "—");
+      verlorenAantal = pickField(rij, ["v", "verloren", "l"], "—");
+      doelpuntenVoor = pickField(rij, ["dv", "goals voor", "doelpunten voor", "gf"], "—");
+      doelpuntenTegen = pickField(
+        rij,
+        ["dt", "goals tegen", "doelpunten tegen", "ga"],
+        "—"
+      );
+      doelsaldo = pickField(rij, ["ds", "doelsaldo", "saldo", "gd"], "—");
+      puntenAantal = pickField(rij, ["punten", "ptn", "pts"], "—");
+    }
+  }
+
+  const verrijkt = verrijkWedstrijdenMetSpeeldag(wedstrijdenRows).filter(
+    (w) =>
+      slugifyClub(w.thuis) === targetSlug || slugifyClub(w.uit) === targetSlug
+  );
+
+  vormReeks = berekenVormReeks(verrijkt, clubNaam, 5);
+  const nabije = vindVorigeEnVolgendeWedstrijd(verrijkt, clubNaam);
+  vorigeWedstrijd = nabije.vorige;
+  volgendeWedstrijd = nabije.volgende;
+
+  clubWedstrijden = verrijkt.map((w) => ({
+    datum: w.datum,
+    speeldag: w.speeldag,
+    thuis: w.thuis,
+    uit: w.uit,
+    uitslag:
+      w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
+        ? `${w.goalsThuis} - ${w.goalsUit}`
+        : "Nog te spelen",
+    gespeeld: w.gespeeld,
   }));
+
+  clubTopschutters = topschuttersRows
+    .filter((row) => {
+      const ploegVeld = pickField(
+        row,
+        ["ploeg", "team", "club", "vereniging"],
+        ""
+      ).trim();
+      return ploegVeld && slugifyClub(ploegVeld) === targetSlug;
+    })
+    .map((row) => ({
+      speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
+      goals: toNumber(
+        pickField(row, ["goals", "doelpunten", "treffers", "aantal"], "0")
+      ),
+    }))
+    .filter((s) => s.speler !== "")
+    .sort((a, b) => b.goals - a.goals);
+
+  clubKaarten = kaartenRows
+    .filter((row) => {
+      const ploegVeld = pickField(
+        row,
+        ["ploeg", "team", "club", "vereniging"],
+        ""
+      ).trim();
+      return ploegVeld && slugifyClub(ploegVeld) === targetSlug;
+    })
+    .map((row) => ({
+      speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
+      geel: toNumber(pickField(row, ["geel", "gele kaarten", "yellow"], "0")),
+      rood: toNumber(pickField(row, ["rood", "rode kaarten", "red"], "0")),
+    }))
+    .filter((k) => k.speler !== "" && (k.geel > 0 || k.rood > 0));
+} catch {
+  // Gebruik fallbackwaarden
 }
 
-const {
-  clubNaam = "Club",
-  clubReeks = "",
-  clubAdres: clubAdresProp = "",
-  reeksen = [],
-  ploegenRows = [],
-  wedstrijdenRows = [],
-  topschuttersRows = [],
-} = Astro.props;
-
-const targetSlug = slugifyClub(Astro.params.slug ?? clubNaam);
-
-// Coördinaten-lookup voor Derby-radar & Kilometervreter
-const allePloegCoords = ploegenRows.map(toPloegCoords);
-const ploegenMap = bouwPloegenMap(allePloegCoords);
-const verrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(wedstrijdenRows);
-
-// Klassementpositie berekenen
-const reeksPloegen = filterByReeks(ploegenRows, clubReeks, "ploegen");
-const standIndex = reeksPloegen.findIndex(
-  (r) => slugifyClub(pickField(r, ["ploeg", "team", "naam"], "")) === targetSlug
-);
-const standRow = standIndex >= 0 ? reeksPloegen[standIndex] : null;
-const rangNummer = standIndex >= 0 ? standIndex + 1 : null;
-
-// Wedstrijden van deze club
-const clubWedstrijden = wedstrijdenRows.filter((r) => {
-  const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "").trim();
-  const uit = pickField(r, ["uit", "uitploeg", "away"], "").trim();
-  return slugifyClub(thuis) === targetSlug || slugifyClub(uit) === targetSlug;
-});
-
-const gespeeldeMatchen = clubWedstrijden
-  .map((row) => {
-    const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
-    const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
-    const datum = pickField(row, ["datum", "speeldag", "ronde", "tijd"], "").trim();
-    const score = parseScorePair(row);
-    if (!score) return null;
-
-    const isThuis = slugifyClub(thuis) === targetSlug;
-    const eigenGoals = isThuis ? score.goalsThuis : score.goalsUit;
-    const tegenGoals = isThuis ? score.goalsUit : score.goalsThuis;
-    const tegenstander = isThuis ? uit : thuis;
-
-    let resultaat: "W" | "G" | "V" = "G";
-    if (eigenGoals > tegenGoals) resultaat = "W";
-    else if (eigenGoals < tegenGoals) resultaat = "V";
-
-    const derby = controleerDerby(thuis, uit, ploegenMap);
-
-    return {
-      datum,
-      thuis,
-      uit,
-      tegenstander,
-      scoreLabel: score.label,
-      resultaat,
-      derby,
-    };
-  })
-  .filter((item): item is NonNullable<typeof item> => item !== null);
-
-const komendeMatchen = clubWedstrijden
-  .map((row) => {
-    const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
-    const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
-    const datum = pickField(row, ["datum", "speeldag", "ronde", "tijd"], "Nog te bepalen").trim();
-    const score = parseScorePair(row);
-    if (score) return null;
-
-    const isThuis = slugifyClub(thuis) === targetSlug;
-    const tegenstander = isThuis ? uit : thuis;
-    const derby = controleerDerby(thuis, uit, ploegenMap);
-
-    return {
-      datum,
-      thuis,
-      uit,
-      tegenstander,
-      isThuis,
-      derby,
-    };
-  })
-  .filter((item): item is NonNullable<typeof item> => item !== null);
-
-// Kilometervreter-statistieken op basis van verrijkte wedstrijden
-const kmStats = berekenKilometervreter(
-  clubNaam,
-  ploegenMap,
-  verrijkteWedstrijden
-);
-
-// Streekderby's van deze club (<= 8 km)
-const clubDerbys = [...gespeeldeMatchen, ...komendeMatchen]
-  .filter((m) => m.derby.isDerby && m.derby.km !== null)
-  .sort((a, b) => (a.derby.km ?? 999) - (b.derby.km ?? 999));
-
-// Vormreeks: laatste 5 gespeelde matchen
-const vormReeks = gespeeldeMatchen.slice(-5);
-
-// Vorige en volgende wedstrijd
-const vorigeWedstrijd =
-  gespeeldeMatchen.length > 0 ? gespeeldeMatchen[gespeeldeMatchen.length - 1] : null;
-const volgendeWedstrijd = komendeMatchen.length > 0 ? komendeMatchen[0] : null;
-
-// Topschutters van deze club
-const clubTopschutters = topschuttersRows
-  .filter((r) => slugifyClub(pickField(r, ["ploeg", "team", "club"], "")) === targetSlug)
-  .map((r) => ({
-    speler: pickField(r, ["speler", "naam", "player"], "Onbekende speler").trim(),
-    doelpunten: Number(
-      pickField(r, ["doelpunten", "goals", "treffers"], "0").replace(/[^\d-]/g, "") || "0"
-    ),
-  }))
-  .filter((t) => t.speler !== "")
-  .sort((a, b) => b.doelpunten - a.doelpunten);
-
-// Officieel terreinadres uit Google Sheet (met veilige fallback op clubnaam)
-const officieelAdres = (
-  clubAdresProp ||
-  (standRow ? pickField(standRow, ["adres", "address", "terrein", "locatie"], "") : "")
-).trim();
-
-const mapsZoekterm = officieelAdres || `${clubNaam} voetbalterrein Antwerpen`;
-const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-  mapsZoekterm
-)}`;
-const mapsEmbedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
-  mapsZoekterm
-)}&t=&z=15&ie=UTF8&iwloc=&output=embed`;
+const routeUrl = maakGoogleMapsRouteUrl(clubAdres, clubNaam);
+const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
 ---
 
 <BaseLayout
-  title={`MatchPulse — ${clubNaam}`}
-  reeksen={reeksen}
+  title={`${clubNaam} — Voetbalscores Antwerpen`}
+  reeksen={actueleReeksen}
   activePage="reeksen"
-  showReeksSelect={false}
 >
   <style is:global slot="head">
-    .club-main {
-      padding-top: 1.35rem;
-      padding-bottom: 2.5rem;
+    .club-head {
+      padding: 1.5rem 0 1rem;
     }
 
-    .club-hero {
-      background: linear-gradient(155deg, rgba(22, 32, 53, 0.96), rgba(15, 23, 42, 0.94));
+    .club-hero-card {
+      background: linear-gradient(155deg, rgba(22, 32, 53, 0.96), rgba(15, 23, 42, 0.93));
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 1.35rem 1.45rem;
-      margin-bottom: 1.25rem;
-      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
-    }
-
-    .club-breadcrumb {
+      border-radius: 18px;
+      padding: 1.4rem 1.5rem;
       display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.75rem;
-      font-size: 0.8rem;
-      color: var(--text-muted);
-    }
-
-    .club-back-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      padding: 0.3rem 0.7rem;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      color: var(--text);
-      font-weight: 600;
-      font-size: 0.78rem;
-    }
-
-    .club-back-link:hover {
-      border-color: var(--accent);
-      color: #86efac;
-    }
-
-    .club-header-row {
-      display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
       gap: 1rem;
       flex-wrap: wrap;
     }
 
-    .club-title {
-      font-size: clamp(1.45rem, 4vw, 2.05rem);
+    .club-reeks-pill {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #86efac;
+      background: var(--accent-soft);
+      padding: 0.24rem 0.68rem;
+      border-radius: 999px;
+      margin-bottom: 0.5rem;
+    }
+
+    .club-hero-card h1 {
+      font-size: clamp(1.5rem, 3.8vw, 2.1rem);
       line-height: 1.15;
       letter-spacing: -0.02em;
       margin-bottom: 0.35rem;
     }
 
-    .club-reeks-tag {
+    .club-address {
+      color: var(--text-muted);
+      font-size: 0.88rem;
+    }
+
+    .club-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .club-btn {
       display: inline-flex;
       align-items: center;
-      padding: 0.25rem 0.7rem;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      border: 1px solid rgba(34, 197, 94, 0.35);
-      color: #86efac;
-      font-size: 0.8rem;
-      font-weight: 700;
-    }
-
-    .form-box {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
       gap: 0.35rem;
-    }
-
-    .form-label {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
+      padding: 0.55rem 0.92rem;
+      border-radius: 10px;
+      font-size: 0.85rem;
       font-weight: 700;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
 
-    .form-badges {
+    .club-btn:hover {
+      border-color: rgba(34, 197, 94, 0.45);
+      background: var(--accent-soft);
+    }
+
+    .club-btn--primary {
+      background: var(--accent);
+      color: #052e16;
+      border-color: transparent;
+    }
+
+    .club-btn--primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .club-section {
+      padding: 0.5rem 0 1.4rem;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 0.6rem;
+      margin-bottom: 1rem;
+    }
+
+    .stat-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.75rem 0.85rem;
+      text-align: center;
+    }
+
+    .stat-label {
+      display: block;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.2rem;
+    }
+
+    .stat-value {
+      font-size: 1.15rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .two-col-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 0.8rem;
+      margin-bottom: 1rem;
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 1.05rem 1.15rem;
+    }
+
+    .panel h2 {
+      font-size: 1.02rem;
+      margin-bottom: 0.65rem;
+    }
+
+    .vorm-row {
       display: flex;
       align-items: center;
-      gap: 0.35rem;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+      margin-top: 0.4rem;
     }
 
-    .form-badge {
+    .vorm-badge {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       width: 28px;
       height: 28px;
-      border-radius: 8px;
-      font-size: 0.8rem;
+      border-radius: 7px;
+      font-size: 0.78rem;
       font-weight: 800;
     }
 
-    .form-w {
+    .vorm-W {
       background: rgba(34, 197, 94, 0.2);
       color: #4ade80;
       border: 1px solid rgba(34, 197, 94, 0.45);
     }
 
-    .form-g {
-      background: rgba(148, 163, 184, 0.18);
+    .vorm-G {
+      background: rgba(148, 163, 184, 0.2);
       color: #cbd5e1;
       border: 1px solid rgba(148, 163, 184, 0.35);
     }
 
-    .form-v {
+    .vorm-V {
       background: rgba(239, 68, 68, 0.18);
-      color: #f87171;
-      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.4);
     }
 
-    .club-stats-strip {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-      gap: 0.6rem;
-      margin-top: 1.1rem;
-    }
-
-    .club-stat-box {
-      background: rgba(11, 16, 27, 0.55);
-      border: 1px solid var(--border);
-      border-radius: 11px;
-      padding: 0.7rem 0.85rem;
-    }
-
-    .club-stat-label {
-      display: block;
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-      margin-bottom: 0.15rem;
-    }
-
-    .club-stat-value {
-      font-size: 1.12rem;
-      font-weight: 800;
-      color: var(--text);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .club-grid-2 {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 1rem;
-      margin-bottom: 1.25rem;
-    }
-
-    .club-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow: hidden;
-      margin-bottom: 1.25rem;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22);
-    }
-
-    .club-grid-2 .club-card {
-      margin-bottom: 0;
-    }
-
-    .club-card-head {
-      background: var(--card-header);
-      border-bottom: 1px solid var(--border);
-      padding: 0.78rem 1rem;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-    }
-
-    .club-card-head h2 {
-      font-size: 0.98rem;
-      font-weight: 700;
-    }
-
-    .club-card-body {
-      padding: 0.95rem 1rem;
-    }
-
-    .match-box-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.85rem;
-    }
-
-    .match-box {
-      background: rgba(11, 16, 27, 0.45);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.75rem 0.85rem;
-    }
-
-    .match-box-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      font-size: 0.74rem;
-      color: var(--text-muted);
-      margin-bottom: 0.3rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-
-    .match-box-line {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.6rem;
-      font-size: 0.94rem;
-      font-weight: 700;
-      flex-wrap: wrap;
-    }
-
-    .match-badges-right {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.4rem;
-      flex-wrap: wrap;
-    }
-
-    .derby-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding: 0.16rem 0.5rem;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.16);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #fbbf24;
-      font-size: 0.74rem;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-
-    .km-metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.65rem;
-      margin-bottom: 0.8rem;
-    }
-
-    .km-metric-box {
-      background: rgba(11, 16, 27, 0.45);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 0.65rem 0.8rem;
-    }
-
-    .km-metric-label {
-      display: block;
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--text-muted);
-      margin-bottom: 0.18rem;
-    }
-
-    .km-metric-val {
-      font-size: 1.02rem;
-      font-weight: 800;
-      color: var(--text);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .km-extremes {
-      display: flex;
-      flex-direction: column;
-      gap: 0.45rem;
-      font-size: 0.86rem;
-      color: var(--text-muted);
-    }
-
-    .km-extremes strong {
-      color: var(--text);
-    }
-
-    .derby-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 0.55rem;
-    }
-
-    .derby-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.6rem;
-      padding: 0.55rem 0.7rem;
-      border-radius: 9px;
-      background: rgba(11, 16, 27, 0.42);
-      border: 1px solid rgba(148, 163, 184, 0.14);
+    .match-mini {
       font-size: 0.88rem;
-      flex-wrap: wrap;
-    }
-
-    .scorers-list {
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 0.55rem;
-    }
-
-    .scorer-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.55rem 0.7rem;
-      border-radius: 9px;
-      background: rgba(11, 16, 27, 0.42);
-      border: 1px solid rgba(148, 163, 184, 0.14);
-      font-size: 0.9rem;
-    }
-
-    .scorer-goals {
-      font-weight: 800;
-      color: #4ade80;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    .maps-box {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-
-    .maps-top-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-    }
-
-    .club-address-block {
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-    }
-
-    .club-address-label {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--text-muted);
-      font-weight: 700;
-    }
-
-    .club-real-address {
-      font-size: 0.98rem;
-      font-weight: 700;
       color: var(--text);
-    }
-
-    .map-frame-wrap {
-      width: 100%;
-      height: 300px;
+      padding: 0.55rem 0.7rem;
       border-radius: 10px;
-      overflow: hidden;
+      background: rgba(11, 16, 27, 0.5);
       border: 1px solid var(--border);
-      background: rgba(11, 16, 27, 0.65);
+      margin-top: 0.45rem;
     }
 
-    .map-frame {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-    }
-
-    .maps-link {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      width: fit-content;
-      padding: 0.48rem 0.85rem;
-      border-radius: 9px;
-      background: var(--accent);
-      color: #052e16;
-      font-size: 0.84rem;
-      font-weight: 800;
-    }
-
-    .maps-link:hover {
-      background: var(--accent-hover);
-    }
-
-    .club-table-wrap {
-      width: 100%;
-      overflow-x: auto;
-      -webkit-overflow-scrolling: touch;
-    }
-
-    .club-card table {
+    .list-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.86rem;
-      font-variant-numeric: tabular-nums;
     }
 
-    .club-card thead th {
-      background: rgba(15, 23, 42, 0.65);
-      color: var(--muted);
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      padding: 0.62rem 0.8rem;
+    .list-table th,
+    .list-table td {
+      padding: 0.55rem 0.65rem;
       border-bottom: 1px solid var(--border);
       text-align: left;
-      white-space: nowrap;
     }
 
-    .club-card thead th.col-center {
-      text-align: center;
+    .list-table th {
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
     }
 
-    .club-card tbody td {
-      padding: 0.6rem 0.8rem;
-      border-bottom: 1px solid rgba(36, 48, 68, 0.7);
-      white-space: nowrap;
-    }
-
-    .club-card tbody tr:last-child td {
+    .list-table tr:last-child td {
       border-bottom: none;
     }
 
-    .club-card tbody tr:hover {
-      background: var(--row-hover);
-    }
-
-    .col-center {
-      text-align: center;
-    }
-
-    .team-inline-link {
-      font-weight: 600;
-      color: var(--text);
-    }
-
-    .team-inline-link:hover {
-      color: #4ade80;
-    }
-
-    .score-pill {
-      display: inline-block;
-      padding: 0.18rem 0.52rem;
-      border-radius: 6px;
-      background: var(--accent-soft);
-      color: #4ade80;
-      font-weight: 800;
-      font-size: 0.8rem;
-    }
-
-    .score-upcoming {
-      display: inline-block;
-      padding: 0.18rem 0.52rem;
-      border-radius: 6px;
-      background: rgba(148, 163, 184, 0.12);
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 0.78rem;
-    }
-
-    .empty-msg {
+    .muted-note {
       color: var(--text-muted);
-      font-size: 0.88rem;
+      font-size: 0.85rem;
     }
 
     @media (max-width: 640px) {
-      .club-main {
-        padding-top: 0.85rem;
-        padding-bottom: 2rem;
+      .club-head {
+        padding: 0.95rem 0 0.7rem;
       }
-
-      .club-hero {
+      .club-hero-card {
         padding: 1rem;
         border-radius: 14px;
       }
-
-      .form-box {
-        align-items: flex-start;
-      }
-
-      .km-metrics-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .map-frame-wrap {
-        height: 240px;
-      }
-
-      .club-card thead th,
-      .club-card tbody td {
-        padding: 0.5rem 0.55rem;
-        font-size: 0.8rem;
+      .stats-grid {
+        grid-template-columns: repeat(3, 1fr);
       }
     }
   </style>
 
-  <div class="container club-main">
-    <section class="club-hero" aria-labelledby="club-heading">
-      <div class="club-breadcrumb">
-        <a href="/" class="club-back-link">← Home</a>
-        <a href="/alle-reeksen" class="club-back-link">Alle reeksen</a>
-        {clubReeks && (
-          <a
-            href={`/reeksen?reeks=${encodeURIComponent(slugifyClub(clubReeks))}`}
-            class="club-back-link"
-          >
-            {clubReeks} →
-          </a>
-        )}
-      </div>
-
-      <div class="club-header-row">
+  <section class="club-head">
+    <div class="container">
+      <div class="club-hero-card">
         <div>
-          <h1 id="club-heading" class="club-title">{clubNaam}</h1>
-          {clubReeks && <span class="club-reeks-tag">{clubReeks}</span>}
+          {clubReeks && <span class="club-reeks-pill">{clubReeks}</span>}
+          <h1>{clubNaam}</h1>
+          <p class="club-address">
+            {clubAdres
+              ? `Terrein / Adres: ${clubAdres}`
+              : clubLat !== null && clubLng !== null
+                ? `Coördinaten: ${clubLat}, ${clubLng}`
+                : "Adresgegevens nog niet ingevuld"}
+          </p>
         </div>
 
-        <div class="form-box" aria-label="Recente vorm">
-          <span class="form-label">Vorm (laatste 5)</span>
+        <div class="club-actions">
+          <a href={routeUrl} target="_blank" rel="noopener noreferrer" class="club-btn club-btn--primary">
+            Route via Google Maps ↗
+          </a>
+          {reeksSlug && (
+            <a
+              href={`/reeksen?reeks=${encodeURIComponent(reeksSlug)}`}
+              class="club-btn"
+            >
+              Bekijk reeks →
+            </a>
+          )}
+          <a href="/" class="club-btn">← Home</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="club-section">
+    <div class="container">
+      <div class="stats-grid">
+        <div class="stat-box">
+          <span class="stat-label">Plaats</span>
+          <span class="stat-value">{rangschikking}</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Punten</span>
+          <span class="stat-value">{puntenAantal}</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Wedstrijden</span>
+          <span class="stat-value">{gespeeldAantal}</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">W - G - V</span>
+          <span class="stat-value">{gewonnenAantal} - {gelijkAantal} - {verlorenAantal}</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Doelpunten</span>
+          <span class="stat-value">{doelpuntenVoor} : {doelpuntenTegen}</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Saldo</span>
+          <span class="stat-value">{doelsaldo}</span>
+        </div>
+      </div>
+
+      <div class="two-col-grid">
+        <div class="panel">
+          <h2>Vorm & nabije wedstrijden</h2>
+          <p class="muted-note">Laatste wedstrijden (meest recente rechts):</p>
           {vormReeks.length > 0 ? (
-            <div class="form-badges">
-              {vormReeks.map((m) => (
+            <div class="vorm-row">
+              {vormReeks.map((item) => (
                 <span
-                  class={`form-badge ${
-                    m.resultaat === "W"
-                      ? "form-w"
-                      : m.resultaat === "G"
-                      ? "form-g"
-                      : "form-v"
-                  }`}
-                  title={`${m.thuis} ${m.scoreLabel} ${m.uit}`}
+                  class={`vorm-badge vorm-${item.resultaat}`}
+                  title={`${item.thuis} - ${item.uit} (${item.uitslag})`}
                 >
-                  {m.resultaat}
+                  {item.resultaat}
                 </span>
               ))}
             </div>
           ) : (
-            <span class="empty-msg">Nog geen uitslagen</span>
+            <p class="muted-note" style="margin-top: 0.35rem;">Nog geen vormreeks beschikbaar.</p>
+          )}
+
+          {vorigeWedstrijd && (
+            <div class="match-mini">
+              <strong>Vorige:</strong> {vorigeWedstrijd.thuis} — {vorigeWedstrijd.uit}
+              {vorigeWedstrijd.gespeeld &&
+              vorigeWedstrijd.goalsThuis !== null &&
+              vorigeWedstrijd.goalsUit !== null
+                ? ` (${vorigeWedstrijd.goalsThuis} - ${vorigeWedstrijd.goalsUit})`
+                : ""}
+            </div>
+          )}
+
+          {volgendeWedstrijd && (
+            <div class="match-mini">
+              <strong>Volgende:</strong> {volgendeWedstrijd.thuis} — {volgendeWedstrijd.uit}
+              {volgendeWedstrijd.datum ? ` • ${volgendeWedstrijd.datum}` : ""}
+            </div>
           )}
         </div>
-      </div>
 
-      <div class="club-stats-strip">
-        <div class="club-stat-box">
-          <span class="club-stat-label">Rang</span>
-          <span class="club-stat-value">{rangNummer ? `#${rangNummer}` : "—"}</span>
-        </div>
-        <div class="club-stat-box">
-          <span class="club-stat-label">Punten</span>
-          <span class="club-stat-value">
-            {standRow ? pickField(standRow, ["punten", "ptn", "pts"], "0") : "—"}
-          </span>
-        </div>
-        <div class="club-stat-box">
-          <span class="club-stat-label">Gespeeld</span>
-          <span class="club-stat-value">
-            {standRow ? pickField(standRow, ["g", "gs", "gespeeld"], "0") : "—"}
-          </span>
-        </div>
-        <div class="club-stat-box">
-          <span class="club-stat-label">Doelsaldo</span>
-          <span class="club-stat-value">
-            {standRow ? pickField(standRow, ["ds", "doelsaldo", "saldo"], "0") : "—"}
-          </span>
-        </div>
-      </div>
-    </section>
-
-    <div class="club-grid-2">
-      <section class="club-card" aria-label="Vorige en volgende wedstrijd">
-        <div class="club-card-head">
-          <h2>Vorige &amp; Volgende Wedstrijd</h2>
-        </div>
-        <div class="club-card-body">
-          <div class="match-box-list">
-            <div class="match-box">
-              <div class="match-box-meta">
-                <span>Vorige wedstrijd</span>
-                <span>{vorigeWedstrijd?.datum || ""}</span>
-              </div>
-              {vorigeWedstrijd ? (
-                <div class="match-box-line">
-                  <span>
-                    <a
-                      href={`/clubs/${encodeURIComponent(slugifyClub(vorigeWedstrijd.thuis))}`}
-                      class="team-inline-link"
-                    >
-                      {vorigeWedstrijd.thuis}
-                    </a>
-                    {" vs "}
-                    <a
-                      href={`/clubs/${encodeURIComponent(slugifyClub(vorigeWedstrijd.uit))}`}
-                      class="team-inline-link"
-                    >
-                      {vorigeWedstrijd.uit}
-                    </a>
-                  </span>
-                  <span class="match-badges-right">
-                    {vorigeWedstrijd.derby.isDerby && vorigeWedstrijd.derby.km !== null && (
-                      <span class="derby-pill">Derby ({vorigeWedstrijd.derby.km} km)</span>
-                    )}
-                    <span class="score-pill">{vorigeWedstrijd.scoreLabel}</span>
-                  </span>
-                </div>
-              ) : (
-                <p class="empty-msg">Nog geen gespeelde wedstrijd gevonden.</p>
-              )}
-            </div>
-
-            <div class="match-box">
-              <div class="match-box-meta">
-                <span>Volgende wedstrijd</span>
-                <span>{volgendeWedstrijd?.datum || ""}</span>
-              </div>
-              {volgendeWedstrijd ? (
-                <div class="match-box-line">
-                  <span>
-                    <a
-                      href={`/clubs/${encodeURIComponent(slugifyClub(volgendeWedstrijd.thuis))}`}
-                      class="team-inline-link"
-                    >
-                      {volgendeWedstrijd.thuis}
-                    </a>
-                    {" vs "}
-                    <a
-                      href={`/clubs/${encodeURIComponent(slugifyClub(volgendeWedstrijd.uit))}`}
-                      class="team-inline-link"
-                    >
-                      {volgendeWedstrijd.uit}
-                    </a>
-                  </span>
-                  <span class="match-badges-right">
-                    {volgendeWedstrijd.derby.isDerby && volgendeWedstrijd.derby.km !== null && (
-                      <span class="derby-pill">Derby ({volgendeWedstrijd.derby.km} km)</span>
-                    )}
-                    <span class="score-upcoming">
-                      {volgendeWedstrijd.isThuis ? "Thuis" : "Uit"}
-                    </span>
-                  </span>
-                </div>
-              ) : (
-                <p class="empty-msg">Geen geplande wedstrijd meer gevonden.</p>
-              )}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section class="club-card" aria-label="Topschutters van de club">
-        <div class="club-card-head">
-          <h2>Topschutters — {clubNaam}</h2>
-        </div>
-        <div class="club-card-body">
+        <div class="panel">
+          <h2>Topschutters & kaarten</h2>
           {clubTopschutters.length > 0 ? (
-            <ul class="scorers-list">
-              {clubTopschutters.map((t) => (
-                <li class="scorer-row">
-                  <span>{t.speler}</span>
-                  <span class="scorer-goals">
-                    {t.doelpunten} {t.doelpunten === 1 ? "goal" : "goals"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p class="empty-msg">Nog geen topschutters geregistreerd voor deze club.</p>
-          )}
-        </div>
-      </section>
-    </div>
-
-    <div class="club-grid-2">
-      <section class="club-card" aria-label="Kilometervreter statistieken">
-        <div class="club-card-head">
-          <h2>Kilometervreter — {clubNaam}</h2>
-        </div>
-        <div class="club-card-body">
-          {kmStats.ritten.length > 0 ? (
-            <>
-              <div class="km-metrics-grid">
-                <div class="km-metric-box">
-                  <span class="km-metric-label">Totaal heen &amp; terug</span>
-                  <span class="km-metric-val">{kmStats.totaalHeenEnTerugKm} km</span>
-                </div>
-                <div class="km-metric-box">
-                  <span class="km-metric-label">Gem. enkele rit</span>
-                  <span class="km-metric-val">{kmStats.gemiddeldPerUitmatchKm} km</span>
-                </div>
-              </div>
-              <div class="km-extremes">
-                {kmStats.kortste && (
-                  <div>
-                    Kortste uitmatch:{" "}
-                    <strong>{kmStats.kortste.tegenstander}</strong> ({kmStats.kortste.kmEnkel} km enkel)
-                  </div>
-                )}
-                {kmStats.langste && (
-                  <div>
-                    Langste uitmatch:{" "}
-                    <strong>{kmStats.langste.tegenstander}</strong> ({kmStats.langste.kmEnkel} km enkel)
-                  </div>
-                )}
-              </div>
-            </>
-          ) : (
-            <p class="empty-msg">
-              Nog geen afstandgegevens beschikbaar voor de uitwedstrijden van deze club.
-            </p>
-          )}
-        </div>
-      </section>
-
-      <section class="club-card" aria-label="Derby radar">
-        <div class="club-card-head">
-          <h2>Derby-radar (≤ 8 km)</h2>
-        </div>
-        <div class="club-card-body">
-          {clubDerbys.length > 0 ? (
-            <ul class="derby-list">
-              {clubDerbys.map((d) => (
-                <li class="derby-row">
-                  <span>
-                    <strong>{d.thuis}</strong> – <strong>{d.uit}</strong>
-                  </span>
-                  <span class="derby-pill">{d.derby.km} km</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p class="empty-msg">Geen streekderby's binnen 8 km gevonden voor deze club.</p>
-          )}
-        </div>
-      </section>
-    </div>
-
-    <section class="club-card" aria-label="Locatie en Google Maps">
-      <div class="club-card-head">
-        <h2>Locatie &amp; Google Maps</h2>
-      </div>
-      <div class="club-card-body">
-        <div class="maps-box">
-          <div class="maps-top-row">
-            <div class="club-address-block">
-              <span class="club-address-label">Terreinadres</span>
-              {officieelAdres ? (
-                <span class="club-real-address">{officieelAdres}</span>
-              ) : (
-                <span class="empty-msg">Geen vast adres ingevuld — zoekopdracht: {mapsZoekterm}</span>
-              )}
-            </div>
-
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="maps-link"
-            >
-              Open adres &amp; route in Google Maps →
-            </a>
-          </div>
-
-          <div class="map-frame-wrap">
-            <iframe
-              title={`Kaart van ${clubNaam}`}
-              src={mapsEmbedUrl}
-              class="map-frame"
-              loading="lazy"
-              referrerpolicy="no-referrer-when-downgrade"
-            ></iframe>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="club-card" aria-label="Alle wedstrijden van de club">
-      <div class="club-card-head">
-        <h2>Alle Wedstrijden — {clubNaam}</h2>
-      </div>
-      {clubWedstrijden.length > 0 ? (
-        <div class="club-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Datum</th>
-                <th>Thuis</th>
-                <th class="col-center">Uitslag</th>
-                <th>Uit</th>
-              </tr>
-            </thead>
-            <tbody>
-              {clubWedstrijden.map((r) => {
-                const datum = pickField(r, ["datum", "speeldag", "ronde", "tijd"], "-");
-                const thuis = pickField(r, ["thuis", "thuisploeg", "home"], "-");
-                const uit = pickField(r, ["uit", "uitploeg", "away"], "-");
-                const score = parseScorePair(r);
-                const derby = controleerDerby(thuis, uit, ploegenMap);
-
-                return (
+            <table class="list-table">
+              <thead>
+                <tr>
+                  <th>Speler</th>
+                  <th>Goals</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clubTopschutters.map((s) => (
                   <tr>
-                    <td>{datum}</td>
-                    <td>
-                      <a href={`/clubs/${encodeURIComponent(slugifyClub(thuis))}`} class="team-inline-link">
-                        {thuis}
-                      </a>
-                    </td>
-                    <td class="col-center">
-                      {score ? (
-                        <span class="score-pill">{score.label}</span>
-                      ) : (
-                        <span class="score-upcoming">vs</span>
-                      )}
-                      {derby.isDerby && derby.km !== null && (
-                        <>
-                          {" "}
-                          <span class="derby-pill">{derby.km} km</span>
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      <a href={`/clubs/${encodeURIComponent(slugifyClub(uit))}`} class="team-inline-link">
-                        {uit}
-                      </a>
-                    </td>
+                    <td>{s.speler}</td>
+                    <td><strong>{s.goals}</strong></td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p class="muted-note">Geen topschutters geregistreerd voor deze club.</p>
+          )}
+
+          {clubKaarten.length > 0 && (
+            <table class="list-table" style="margin-top: 0.75rem;">
+              <thead>
+                <tr>
+                  <th>Speler (kaarten)</th>
+                  <th>Geel</th>
+                  <th>Rood</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clubKaarten.map((k) => (
+                  <tr>
+                    <td>{k.speler}</td>
+                    <td>{k.geel}</td>
+                    <td>{k.rood}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
-      ) : (
-        <div class="club-card-body">
-          <p class="empty-msg">Nog geen wedstrijden gevonden voor deze club.</p>
-        </div>
-      )}
-    </section>
-  </div>
+      </div>
+
+      <div class="panel">
+        <h2>Alle wedstrijden van {clubNaam}</h2>
+        {clubWedstrijden.length > 0 ? (
+          <div style="overflow-x: auto;">
+            <table class="list-table">
+              <thead>
+                <tr>
+                  <th>Sp.</th>
+                  <th>Datum</th>
+                  <th>Thuis</th>
+                  <th>Uitslag</th>
+                  <th>Uit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {clubWedstrijden.map((w) => (
+                  <tr>
+                    <td>{w.speeldag > 0 ? w.speeldag : "—"}</td>
+                    <td>{w.datum || "—"}</td>
+                    <td>{w.thuis}</td>
+                    <td><strong>{w.uitslag}</strong></td>
+                    <td>{w.uit}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p class="muted-note">Geen wedstrijden gevonden voor deze club.</p>
+        )}
+      </div>
+    </div>
+  </section>
 </BaseLayout>
