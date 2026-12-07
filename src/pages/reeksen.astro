@@ -24,6 +24,10 @@ function slugifyReeks(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function normalizeTeamName(naam: string): string {
+  return String(naam || "").replace(/\s+/g, " ").trim();
+}
+
 function normalizeReeksName(rawValue: string, beschikbareReeksen: readonly string[]): string {
   const cleaned = String(rawValue || "").trim();
   if (!cleaned) return beschikbareReeksen[0] || STANDAARD_REEKS;
@@ -69,7 +73,7 @@ function bouwStanden(ploegenRows: Record<string, string>[]): PloegRij[] {
     const dsRaw = pickField(rij, ["ds", "doelsaldo", "saldo"], "");
     return {
       rang: idx + 1,
-      ploeg: pickField(rij, ["ploeg", "team", "naam"], "Onbekend").trim(),
+      ploeg: normalizeTeamName(pickField(rij, ["ploeg", "team", "naam"], "Onbekend")),
       g: toNumber(pickField(rij, ["gs", "gespeeld", "g"], "0")),
       w: toNumber(pickField(rij, ["w", "gewonnen"], "0")),
       gl: toNumber(pickField(rij, ["gl", "gelijk", "g_gelijk"], "0")),
@@ -91,7 +95,7 @@ function berekenPeriodeStandUitWedstrijden(
   const tabel = new Map<string, KlassementRij>();
 
   const getOrCreate = (naam: string): KlassementRij => {
-    const key = naam.trim();
+    const key = normalizeTeamName(naam);
     if (!tabel.has(key)) {
       tabel.set(key, {
         ploeg: key,
@@ -110,7 +114,7 @@ function berekenPeriodeStandUitWedstrijden(
   };
 
   for (const naam of ploegenNamen) {
-    if (naam.trim()) getOrCreate(naam);
+    if (normalizeTeamName(naam)) getOrCreate(naam);
   }
 
   for (const w of wedstrijden) {
@@ -163,8 +167,8 @@ function bouwPeriodesVolgensSpeeldagen(
   const ploegenNamen = Array.from(
     new Set(
       [
-        ...ploegenRows.map((p) => pickField(p, ["ploeg", "team", "naam"], "").trim()),
-        ...wedstrijden.flatMap((w) => [w.thuis, w.uit]).map((n) => String(n || "").trim()),
+        ...ploegenRows.map((p) => normalizeTeamName(pickField(p, ["ploeg", "team", "naam"], ""))),
+        ...wedstrijden.flatMap((w) => [w.thuis, w.uit]).map((n) => normalizeTeamName(n)),
       ].filter(Boolean)
     )
   );
@@ -313,16 +317,19 @@ const periodesInReeks = bouwPeriodesVolgensSpeeldagen(
 const kaartenInReeks = filterByReeks(alleKaarten, gekozenReeks, "kaarten");
 const topschuttersInReeks = filterByReeks(alleTopschutters, gekozenReeks, "topschutters");
 
-const ploegenOptiesKaarten = Array.from(
-  new Set(
-    [
-      ...ploegenInReeks.map((p) => pickField(p, ["ploeg", "team", "naam"], "").trim()),
-      ...kaartenInReeks.map((k) =>
-        pickField(k, ["ploeg", "team", "club", "vereniging"], "").trim()
-      ),
-    ].filter(Boolean)
-  )
-).sort((a, b) => a.localeCompare(b, "nl"));
+const uniekePloegenMap = new Map<string, string>();
+for (const rauweNaam of [
+  ...ploegenInReeks.map((p) => pickField(p, ["ploeg", "team", "naam"], "")),
+  ...kaartenInReeks.map((k) => pickField(k, ["ploeg", "team", "club", "vereniging"], "")),
+]) {
+  const schoon = normalizeTeamName(rauweNaam);
+  if (schoon && !uniekePloegenMap.has(schoon.toLowerCase())) {
+    uniekePloegenMap.set(schoon.toLowerCase(), schoon);
+  }
+}
+const ploegenOptiesKaarten = Array.from(uniekePloegenMap.values()).sort((a, b) =>
+  a.localeCompare(b, "nl")
+);
 
 const gesorteerdeTopschutters = [...topschuttersInReeks].sort(
   (a, b) =>
@@ -476,18 +483,81 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       color: var(--text, #f8fafc);
       border: 1px solid var(--border, #243044);
       border-radius: 8px;
-      padding: 0.4rem 0.7rem;
-      font-size: 0.84rem;
+      padding: 0.42rem 0.75rem;
+      font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
     }
 
-    .kaarten-keuze-summary {
-      margin-top: 0.75rem;
-      padding-top: 0.75rem;
+    .ploeg-filter-select:focus {
+      outline: none;
+      border-color: var(--accent, #22c55e);
+    }
+
+    .kaarten-ploeg-panel {
+      margin-top: 0.85rem;
+      padding-top: 0.85rem;
       border-top: 1px solid var(--border, #243044);
-      font-size: 0.88rem;
-      color: var(--text-muted, #94a3b8);
+    }
+
+    .kaarten-ploeg-panel[hidden] {
+      display: none;
+    }
+
+    .kaarten-ploeg-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      margin-bottom: 0.65rem;
+    }
+
+    .kaarten-ploeg-badges {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .kaart-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .kaart-pill.is-geel {
+      background: rgba(250, 204, 21, 0.16);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+    }
+
+    .kaart-pill.is-rood {
+      background: rgba(248, 113, 113, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(248, 113, 113, 0.35);
+    }
+
+    .clubfiche-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 8px;
+      background: var(--accent-soft, rgba(34, 197, 94, 0.14));
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      color: #4ade80;
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-decoration: none;
+    }
+
+    .clubfiche-chip:hover {
+      background: rgba(34, 197, 94, 0.24);
     }
 
     .extra-table {
@@ -495,7 +565,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       border-collapse: collapse;
       font-size: 0.86rem;
       font-variant-numeric: tabular-nums;
-      margin-top: 0.7rem;
+      margin-top: 0.5rem;
     }
 
     .extra-table th,
@@ -567,6 +637,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           <StandenTabel reeks={gekozenReeks} standen={standenInReeks} />
         </KlassementMetPeriodes>
 
+        <!-- Enkel dropdown-keuzemenu; klapt onmiddellijk open zodra een ploeg gekozen wordt -->
         <div class="extra-card" data-kaarten-onder-stand>
           <div class="extra-card-head">
             <h2>Kaarten per team — <span data-kaarten-reeks-label>{gekozenReeks}</span></h2>
@@ -581,9 +652,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
             </label>
           </div>
 
-          <div class="kaarten-keuze-summary" data-kaarten-ploeg-resultaat>
-            Selecteer een ploeg in het keuzemenu om de kaarten te bekijken.
-          </div>
+          <div class="kaarten-ploeg-panel" data-kaarten-ploeg-resultaat hidden></div>
         </div>
       </div>
 
@@ -682,6 +751,10 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           .replace(/[\u0300-\u036f]/g, "")
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-+|-+$/g, "");
+      }
+
+      function normalizeTeamClient(naam) {
+        return String(naam || "").replace(/\s+/g, " ").trim();
       }
 
       function escapeHtml(str) {
@@ -823,22 +896,38 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       const ploegSelect = document.querySelector("[data-kaarten-ploeg-select]");
       const ploegResultaat = document.querySelector("[data-kaarten-ploeg-resultaat]");
 
-      function updatePloegKaartenSamenvatting() {
+      function openPloegKaartenPaneel() {
         if (!ploegSelect || !ploegResultaat) return;
-        const gekozenPloeg = ploegSelect.value.trim();
+        const gekozenPloeg = normalizeTeamClient(ploegSelect.value);
+
         if (!gekozenPloeg) {
-          ploegResultaat.textContent =
-            "Selecteer een ploeg in het keuzemenu om het aantal kaarten te bekijken.";
+          ploegResultaat.innerHTML = "";
+          ploegResultaat.hidden = true;
           return;
         }
 
         const targetLower = gekozenPloeg.toLowerCase();
-        const matches = actueleKaarten.filter(
-          (k) =>
-            pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "")
-              .trim()
-              .toLowerCase() === targetLower
-        );
+        const matches = actueleKaarten
+          .filter(
+            (k) =>
+              normalizeTeamClient(
+                pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "")
+              ).toLowerCase() === targetLower
+          )
+          .sort((a, b) => {
+            const roodDiff =
+              toNumberClient(pickFieldClient(b, ["rood", "rode kaarten", "red"], "0")) -
+              toNumberClient(pickFieldClient(a, ["rood", "rode kaarten", "red"], "0"));
+            if (roodDiff !== 0) return roodDiff;
+            const geelDiff =
+              toNumberClient(pickFieldClient(b, ["geel", "gele kaarten", "yellow"], "0")) -
+              toNumberClient(pickFieldClient(a, ["geel", "gele kaarten", "yellow"], "0"));
+            if (geelDiff !== 0) return geelDiff;
+            return pickFieldClient(a, ["speler", "naam", "player"], "").localeCompare(
+              pickFieldClient(b, ["speler", "naam", "player"], ""),
+              "nl"
+            );
+          });
 
         let totaalGeel = 0;
         let totaalRood = 0;
@@ -848,23 +937,70 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
         }
 
         const slug = slugifyClient(gekozenPloeg);
+        const spelersHtml =
+          matches.length > 0
+            ? `<div style="overflow-x: auto;">
+                <table class="extra-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Speler</th>
+                      <th>Geel</th>
+                      <th>Rood</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${matches
+                      .map((m, idx) => {
+                        const speler = pickFieldClient(m, ["speler", "naam", "player"], "—");
+                        const geel = toNumberClient(
+                          pickFieldClient(m, ["geel", "gele kaarten", "yellow"], "0")
+                        );
+                        const rood = toNumberClient(
+                          pickFieldClient(m, ["rood", "rode kaarten", "red"], "0")
+                        );
+                        return `<tr>
+                          <td>${idx + 1}</td>
+                          <td><strong>${escapeHtml(speler)}</strong></td>
+                          <td>${geel}</td>
+                          <td>${rood}</td>
+                        </tr>`;
+                      })
+                      .join("")}
+                  </tbody>
+                </table>
+              </div>`
+            : `<p class="empty-state">Nog geen kaarten geregistreerd voor ${escapeHtml(gekozenPloeg)}.</p>`;
+
         ploegResultaat.innerHTML =
-          `<strong>${escapeHtml(gekozenPloeg)}</strong> — ` +
-          `Geel: <strong>${totaalGeel}</strong> • Rood: <strong>${totaalRood}</strong>` +
-          (slug
-            ? ` • <a href="/clubs/${encodeURIComponent(slug)}" class="st-club-link">Open clubfiche →</a>`
-            : "");
+          `<div class="kaarten-ploeg-topbar">
+            <div class="kaarten-ploeg-badges">
+              <strong>${escapeHtml(gekozenPloeg)}</strong>
+              <span class="kaart-pill is-geel">🟨 Geel: ${totaalGeel}</span>
+              <span class="kaart-pill is-rood">🟥 Rood: ${totaalRood}</span>
+            </div>
+            ${
+              slug
+                ? `<a href="/clubs/${encodeURIComponent(slug)}" class="clubfiche-chip">Clubfiche openen →</a>`
+                : ""
+            }
+          </div>` + spelersHtml;
+
+        ploegResultaat.hidden = false;
       }
 
       if (ploegSelect) {
-        ploegSelect.addEventListener("change", updatePloegKaartenSamenvatting);
+        ploegSelect.addEventListener("change", openPloegKaartenPaneel);
+        ploegSelect.addEventListener("input", openPloegKaartenPaneel);
       }
 
       function renderStandenRijen(ploegenRows) {
         return ploegenRows
           .map((rij, idx) => {
             const rang = idx + 1;
-            const ploeg = pickFieldClient(rij, ["ploeg", "team", "naam"], "Onbekend").trim();
+            const ploeg = normalizeTeamClient(
+              pickFieldClient(rij, ["ploeg", "team", "naam"], "Onbekend")
+            );
             const g = toNumberClient(pickFieldClient(rij, ["gs", "gespeeld", "g"], "0"));
             const w = toNumberClient(pickFieldClient(rij, ["w", "gewonnen"], "0"));
             const gl = toNumberClient(pickFieldClient(rij, ["gl", "gelijk", "g_gelijk"], "0"));
@@ -911,8 +1047,8 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           .map((r) => {
             const reeks = pickFieldClient(r, ["reeks", "divisie", "competitie"], "").trim();
             const datum = pickFieldClient(r, ["datum", "date"], "").trim();
-            const thuis = pickFieldClient(r, ["thuis", "thuisploeg", "home"], "").trim();
-            const uit = pickFieldClient(r, ["uit", "uitploeg", "away"], "").trim();
+            const thuis = normalizeTeamClient(pickFieldClient(r, ["thuis", "thuisploeg", "home"], ""));
+            const uit = normalizeTeamClient(pickFieldClient(r, ["uit", "uitploeg", "away"], ""));
             const gtRaw = pickFieldClient(r, ["goals thuis", "thuisscore", "goals_thuis"], "").trim();
             const guRaw = pickFieldClient(r, ["goals uit", "uitscore", "goals_uit"], "").trim();
             const goalsThuis = gtRaw === "" ? null : Number(gtRaw.replace(",", "."));
@@ -948,8 +1084,8 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
         const ploegenNamen = Array.from(
           new Set(
             [
-              ...ploegenRows.map((p) => pickFieldClient(p, ["ploeg", "team", "naam"], "").trim()),
-              ...wedstrijdenVerrijkt.flatMap((w) => [w.thuis, w.uit]).map((n) => String(n || "").trim()),
+              ...ploegenRows.map((p) => normalizeTeamClient(pickFieldClient(p, ["ploeg", "team", "naam"], ""))),
+              ...wedstrijdenVerrijkt.flatMap((w) => [w.thuis, w.uit]).map((n) => normalizeTeamClient(n)),
             ].filter(Boolean)
           )
         );
@@ -1239,15 +1375,19 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
 
           actueleKaarten = filterRowsClient(parseCsvClient(kaartenCsv), doelReeks, "kaarten");
           if (ploegSelect) {
-            const ploegenSet = new Set(
-              [
-                ...ploegenRows.map((p) => pickFieldClient(p, ["ploeg", "team", "naam"], "").trim()),
-                ...actueleKaarten.map((k) =>
-                  pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "").trim()
-                ),
-              ].filter(Boolean)
-            );
-            const gesorteerdePloegen = Array.from(ploegenSet).sort((a, b) =>
+            const uniekeMap = new Map();
+            for (const rauw of [
+              ...ploegenRows.map((p) => pickFieldClient(p, ["ploeg", "team", "naam"], "")),
+              ...actueleKaarten.map((k) =>
+                pickFieldClient(k, ["ploeg", "team", "club", "vereniging"], "")
+              ),
+            ]) {
+              const schoon = normalizeTeamClient(rauw);
+              if (schoon && !uniekeMap.has(schoon.toLowerCase())) {
+                uniekeMap.set(schoon.toLowerCase(), schoon);
+              }
+            }
+            const gesorteerdePloegen = Array.from(uniekeMap.values()).sort((a, b) =>
               a.localeCompare(b, "nl")
             );
             ploegSelect.innerHTML =
@@ -1256,7 +1396,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                 .map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`)
                 .join("");
           }
-          updatePloegKaartenSamenvatting();
+          openPloegKaartenPaneel();
 
           const kaartenTabBody = document.querySelector("[data-kaarten-tab-body]");
           if (kaartenTabBody) {
