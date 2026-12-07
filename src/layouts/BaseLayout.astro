@@ -1,5 +1,5 @@
 ---
-import { REEKSEN, loadMatchPulseData } from "../lib/sheets";
+import { REEKSEN, loadVoetbalscoresData } from "../lib/sheets";
 
 export interface Props {
   title: string;
@@ -24,7 +24,7 @@ let resolvedReeksen: string[] = Array.isArray(Astro.props.reeksen) && Astro.prop
 
 if (!Astro.props.reeksen) {
   try {
-    const data = await loadMatchPulseData();
+    const data = await loadVoetbalscoresData();
     if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
       resolvedReeksen = data.reeksen;
     }
@@ -387,7 +387,7 @@ const {
         <div class="topbar-inner">
           <a href="/" id="brand-home-link" class="brand" title="Terug naar de homepage">
             {activePage === "home" && <span class="brand-dot" aria-hidden="true"></span>}
-            <span>MatchPulse</span>
+            <span>Voetbalscores</span>
           </a>
 
           <div class="header-controls">
@@ -399,7 +399,7 @@ const {
             </a>
 
             {activePage === "home" ? (
-              <a href="#over-matchpulse" class="nav-pill-link">Basisinfo</a>
+              <a href="#over-voetbalscores" class="nav-pill-link">Basisinfo</a>
             ) : (
               <a href="/" class="nav-pill-link">Overzicht</a>
             )}
@@ -489,7 +489,7 @@ const {
 
     <script is:inline>
       (function () {
-        const STORAGE_KEY = "matchpulse_last_reeks";
+        const STORAGE_KEY = "voetbalscores_last_reeks";
 
         function cleanReeksLabel(rawLabel, fallbackSlug) {
           let cleaned = String(rawLabel || "")
@@ -576,3 +576,4 @@ const {
     </script>
   </body>
 </html>
+```[cite: 8]
