@@ -1,6 +1,6 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
-import { REEKSEN, loadMatchPulseData, filterByReeks } from "../lib/sheets";
+import { REEKSEN, loadVoetbalscoresData, pickField, toNumber } from "../lib/sheets";
 
 function slugify(naam: string): string {
   return String(naam || "")
@@ -10,264 +10,414 @@ function slugify(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+interface ReeksOverzichtKaart {
+  reeks: string;
+  slug: string;
+  aantalPloegen: number;
+  leiderNaam: string;
+  leiderPunten: string;
+  tweedeNaam: string;
+  tweedePunten: string;
+  laatsteWedstrijd: string;
+}
+
 let actueleReeksen: string[] = [...REEKSEN];
-let ploegenData: Record<string, string>[] = [];
-let wedstrijdenData: Record<string, string>[] = [];
+let reeksKaarten: ReeksOverzichtKaart[] = [];
+let foutmelding = "";
 
 try {
-  const data = await loadMatchPulseData();
+  const data = await loadVoetbalscoresData();
   if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
     actueleReeksen = data.reeksen;
   }
-  if (data && Array.isArray(data.ploegen)) {
-    ploegenData = data.ploegen;
-  }
-  if (data && Array.isArray(data.wedstrijden)) {
-    wedstrijdenData = data.wedstrijden;
-  }
-} catch {
-  // Gebruik fallback uit REEKSEN
-}
 
-interface ReeksKaart {
-  naam: string;
-  slug: string;
-  aantalPloegen: number;
-  aantalWedstrijden: number;
-}
+  const ploegenRows = Array.isArray(data?.ploegen) ? data.ploegen : [];
+  const wedstrijdenRows = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
 
-const reeksKaarten: ReeksKaart[] = actueleReeksen.map((naam) => ({
-  naam,
-  slug: slugify(naam),
-  aantalPloegen: filterByReeks(ploegenData, naam, "ploegen").length,
-  aantalWedstrijden: filterByReeks(wedstrijdenData, naam, "wedstrijden").length,
-}));
+  reeksKaarten = actueleReeksen.map((reeks) => {
+    const targetReeks = reeks.trim().toLowerCase();
 
-interface ReeksGroep {
-  titel: string;
-  items: ReeksKaart[];
-}
+    const ploegenInReeks = ploegenRows
+      .filter((row) => {
+        const rowReeks = pickField(row, ["reeks", "divisie", "competitie"], "")
+          .trim()
+          .toLowerCase();
+        const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
+        return rowReeks === targetReeks && naam !== "";
+      })
+      .sort((a, b) => {
+        const ptnDiff =
+          toNumber(pickField(b, ["punten", "ptn", "pts"], "0")) -
+          toNumber(pickField(a, ["punten", "ptn", "pts"], "0"));
+        if (ptnDiff !== 0) return ptnDiff;
 
-function groepeerReeksen(items: ReeksKaart[]): ReeksGroep[] {
-  const groepen: ReeksGroep[] = [
-    { titel: "1e Provinciale", items: [] },
-    { titel: "2e Provinciale", items: [] },
-    { titel: "3e Provinciale", items: [] },
-    { titel: "4e Provinciale", items: [] },
-    { titel: "Overige reeksen", items: [] },
-  ];
+        const wDiff =
+          toNumber(pickField(b, ["w", "gewonnen"], "0")) -
+          toNumber(pickField(a, ["w", "gewonnen"], "0"));
+        if (wDiff !== 0) return wDiff;
 
-  for (const item of items) {
-    const lower = item.naam.toLowerCase();
-    if (lower.startsWith("1e ")) {
-      groepen[0].items.push(item);
-    } else if (lower.startsWith("2e ")) {
-      groepen[1].items.push(item);
-    } else if (lower.startsWith("3e ")) {
-      groepen[2].items.push(item);
-    } else if (lower.startsWith("4e ")) {
-      groepen[3].items.push(item);
-    } else {
-      groepen[4].items.push(item);
+        const dsDiff =
+          toNumber(pickField(b, ["ds", "doelsaldo", "saldo"], "0")) -
+          toNumber(pickField(a, ["ds", "doelsaldo", "saldo"], "0"));
+        if (dsDiff !== 0) return dsDiff;
+
+        return pickField(a, ["ploeg", "team", "naam", "club"], "").localeCompare(
+          pickField(b, ["ploeg", "team", "naam", "club"], ""),
+          "nl"
+        );
+      });
+
+    const leider = ploegenInReeks[0];
+    const tweede = ploegenInReeks[1];
+
+    const wedstrijdenInReeks = wedstrijdenRows.filter((row) => {
+      const rowReeks = pickField(row, ["reeks", "divisie", "competitie"], "")
+        .trim()
+        .toLowerCase();
+      const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
+      const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
+      return rowReeks === targetReeks && thuis !== "" && uit !== "";
+    });
+
+    const laatsteRow =
+      wedstrijdenInReeks.length > 0
+        ? wedstrijdenInReeks[wedstrijdenInReeks.length - 1]
+        : null;
+
+    let laatsteWedstrijd = "Nog geen wedstrijden beschikbaar";
+    if (laatsteRow) {
+      const thuis = pickField(laatsteRow, ["thuis", "thuisploeg", "home"], "").trim();
+      const uit = pickField(laatsteRow, ["uit", "uitploeg", "away"], "").trim();
+      const rawScore = pickField(
+        laatsteRow,
+        ["uitslag", "score", "resultaat"],
+        ""
+      ).trim();
+      const gThuis = pickField(
+        laatsteRow,
+        ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
+        ""
+      ).trim();
+      const gUit = pickField(
+        laatsteRow,
+        ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
+        ""
+      ).trim();
+      const scoreTekst =
+        rawScore || (gThuis !== "" && gUit !== "" ? `${gThuis} - ${gUit}` : "");
+      laatsteWedstrijd = scoreTekst
+        ? `${thuis} ${scoreTekst} ${uit}`
+        : `${thuis} — ${uit}`;
     }
-  }
 
-  return groepen.filter((g) => g.items.length > 0);
+    return {
+      reeks,
+      slug: slugify(reeks),
+      aantalPloegen: ploegenInReeks.length,
+      leiderNaam: leider
+        ? pickField(leider, ["ploeg", "team", "naam", "club"], "Onbekend").trim()
+        : "—",
+      leiderPunten: leider
+        ? pickField(leider, ["punten", "ptn", "pts"], "0").trim()
+        : "",
+      tweedeNaam: tweede
+        ? pickField(tweede, ["ploeg", "team", "naam", "club"], "Onbekend").trim()
+        : "—",
+      tweedePunten: tweede
+        ? pickField(tweede, ["punten", "ptn", "pts"], "0").trim()
+        : "",
+      laatsteWedstrijd,
+    };
+  });
+} catch {
+  foutmelding =
+    "De live reeksgegevens konden momenteel niet worden opgehaald. Probeer het later opnieuw.";
+  reeksKaarten = actueleReeksen.map((reeks) => ({
+    reeks,
+    slug: slugify(reeks),
+    aantalPloegen: 0,
+    leiderNaam: "—",
+    leiderPunten: "",
+    tweedeNaam: "—",
+    tweedePunten: "",
+    laatsteWedstrijd: "Niet beschikbaar",
+  }));
 }
-
-const gegroepeerdeReeksen = groepeerReeksen(reeksKaarten);
 ---
 
 <BaseLayout
-  title="MatchPulse — Alle reeksen"
+  title="Alle Reeksen — Voetbalscores Antwerpen"
   reeksen={actueleReeksen}
   activePage="reeksen"
-  showReeksSelect={false}
 >
   <style is:global slot="head">
-    .alle-reeksen-main {
-      padding-top: 1.45rem;
-      padding-bottom: 2.5rem;
+    .page-head {
+      padding: 1.5rem 0 1rem;
     }
 
-    .alle-reeksen-header {
+    .page-head-box {
       background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 1.35rem 1.45rem;
-      margin-bottom: 1.4rem;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
       gap: 1rem;
       flex-wrap: wrap;
     }
 
-    .alle-reeksen-header h1 {
-      font-size: clamp(1.45rem, 3.8vw, 2rem);
+    .page-kicker {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #86efac;
+      background: var(--accent-soft);
+      padding: 0.24rem 0.68rem;
+      border-radius: 999px;
+      margin-bottom: 0.55rem;
+    }
+
+    .page-head h1 {
+      font-size: clamp(1.45rem, 3.6vw, 2.05rem);
       line-height: 1.15;
       letter-spacing: -0.02em;
       margin-bottom: 0.35rem;
     }
 
-    .alle-reeksen-header p {
+    .page-head p {
       color: var(--text-muted);
       font-size: 0.92rem;
+      max-width: 60ch;
     }
 
-    .back-home-btn {
+    .head-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .action-btn {
       display: inline-flex;
       align-items: center;
-      gap: 0.4rem;
-      padding: 0.52rem 0.92rem;
+      gap: 0.35rem;
+      padding: 0.55rem 0.9rem;
       border-radius: 10px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      color: var(--text);
       font-size: 0.85rem;
       font-weight: 700;
-      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .back-home-btn:hover {
-      border-color: var(--accent);
-      color: #86efac;
-      background: var(--accent-soft);
-    }
-
-    .reeks-groep {
-      margin-bottom: 1.45rem;
-    }
-
-    .reeks-groep-titel {
-      font-size: 1rem;
-      font-weight: 800;
-      letter-spacing: -0.01em;
-      color: var(--text);
-      margin-bottom: 0.65rem;
-      padding-left: 0.15rem;
-    }
-
-    .reeks-lijst-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
-      gap: 0.7rem;
-    }
-
-    .reeks-link-card {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.75rem;
-      background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 0.9rem 1rem;
-      transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.12s ease;
-    }
-
-    .reeks-link-card:hover {
-      border-color: rgba(34, 197, 94, 0.55);
-      background: rgba(22, 32, 53, 0.98);
-      transform: translateY(-1px);
-    }
-
-    .reeks-link-info {
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-      min-width: 0;
-    }
-
-    .reeks-volledige-naam {
-      font-size: 0.94rem;
-      font-weight: 700;
+      background: rgba(255, 255, 255, 0.05);
       color: var(--text);
-      line-height: 1.3;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
     }
 
-    .reeks-sub-meta {
-      font-size: 0.76rem;
-      color: var(--text-muted);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .reeks-arrow {
-      flex-shrink: 0;
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+    .action-btn:hover {
+      border-color: rgba(34, 197, 94, 0.45);
       background: var(--accent-soft);
-      color: #4ade80;
-      font-weight: 800;
+    }
+
+    .reeksen-section {
+      padding: 0.4rem 0 2.2rem;
+    }
+
+    .error-box {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(248, 113, 113, 0.35);
+      color: #fca5a5;
+      border-radius: 12px;
+      padding: 0.9rem 1.1rem;
+      margin-bottom: 1rem;
       font-size: 0.9rem;
     }
 
-    @media (max-width: 640px) {
-      .alle-reeksen-main {
-        padding-top: 0.9rem;
-        padding-bottom: 2rem;
-      }
+    .reeksen-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
+      gap: 0.8rem;
+    }
 
-      .alle-reeksen-header {
+    .reeks-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.85rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 15px;
+      padding: 1.05rem 1.15rem;
+      transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .reeks-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(34, 197, 94, 0.48);
+      background: rgba(24, 35, 58, 0.98);
+    }
+
+    .reeks-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.6rem;
+    }
+
+    .reeks-card-title {
+      font-size: 1rem;
+      font-weight: 800;
+      line-height: 1.25;
+    }
+
+    .reeks-badge {
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      background: rgba(11, 16, 27, 0.65);
+      border: 1px solid var(--border);
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+    }
+
+    .reeks-meta-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
+      font-size: 0.84rem;
+      color: var(--text-muted);
+    }
+
+    .reeks-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .reeks-meta-row strong {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .reeks-last-match {
+      padding-top: 0.5rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .reeks-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: #4ade80;
+    }
+
+    @media (max-width: 640px) {
+      .page-head {
+        padding: 0.95rem 0 0.7rem;
+      }
+      .page-head-box {
         padding: 1rem;
         border-radius: 14px;
-        margin-bottom: 1.05rem;
       }
-
-      .alle-reeksen-header p {
-        font-size: 0.85rem;
-      }
-
-      .reeks-lijst-grid {
+      .reeksen-grid {
         grid-template-columns: 1fr;
-        gap: 0.55rem;
-      }
-
-      .reeks-link-card {
-        padding: 0.8rem 0.9rem;
+        gap: 0.65rem;
       }
     }
   </style>
 
-  <div class="container alle-reeksen-main">
-    <section class="alle-reeksen-header" aria-labelledby="alle-reeksen-titel">
-      <div>
-        <h1 id="alle-reeksen-titel">Alle reeksen</h1>
-        <p>Kies een reeks met volledige naam om direct de standen, speeldagen, kaarten en topschutters te openen.</p>
-      </div>
-      <a href="/" class="back-home-btn">← Terug naar home</a>
-    </section>
-
-    {gegroepeerdeReeksen.map((groep) => (
-      <section class="reeks-groep" aria-label={groep.titel}>
-        <h2 class="reeks-groep-titel">{groep.titel}</h2>
-        <div class="reeks-lijst-grid">
-          {groep.items.map((item) => (
-            <a
-              href={`/reeksen?reeks=${encodeURIComponent(item.slug)}`}
-              class="reeks-link-card"
-              data-reeks-slug={item.slug}
-              data-reeks-name={item.naam}
-            >
-              <div class="reeks-link-info">
-                <span class="reeks-volledige-naam">{item.naam}</span>
-                {(item.aantalPloegen > 0 || item.aantalWedstrijden > 0) && (
-                  <span class="reeks-sub-meta">
-                    {item.aantalPloegen > 0 ? `${item.aantalPloegen} ploegen` : ""}
-                    {item.aantalPloegen > 0 && item.aantalWedstrijden > 0 ? " • " : ""}
-                    {item.aantalWedstrijden > 0 ? `${item.aantalWedstrijden} wedstrijden` : ""}
-                  </span>
-                )}
-              </div>
-              <span class="reeks-arrow" aria-hidden="true">→</span>
-            </a>
-          ))}
+  <section class="page-head">
+    <div class="container">
+      <div class="page-head-box">
+        <div>
+          <span class="page-kicker">Overzicht • Provincie Antwerpen</span>
+          <h1>Alle provinciale reeksen</h1>
+          <p>
+            Kies een reeks om direct het actuele klassement, de wedstrijden, kaarten en topschutters te bekijken.
+          </p>
         </div>
-      </section>
-    ))}
-  </div>
+
+        <div class="head-actions">
+          <a href="/" class="action-btn">← Terug naar home</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="reeksen-section">
+    <div class="container">
+      {foutmelding && <div class="error-box">{foutmelding}</div>}
+
+      <div class="reeksen-grid">
+        {reeksKaarten.map((item) => (
+          <a
+            href={`/reeksen?reeks=${encodeURIComponent(item.slug)}`}
+            class="reeks-card"
+            data-reeks-slug={item.slug}
+            data-reeks-name={item.reeks}
+          >
+            <div>
+              <div class="reeks-card-top">
+                <h2 class="reeks-card-title">{item.reeks}</h2>
+                <span class="reeks-badge">
+                  {item.aantalPloegen > 0 ? `${item.aantalPloegen} ploegen` : "Reeks"}
+                </span>
+              </div>
+
+              <div class="reeks-meta-list" style="margin-top: 0.7rem;">
+                <div class="reeks-meta-row">
+                  <span>1e plaats</span>
+                  <strong>
+                    {item.leiderNaam}
+                    {item.leiderPunten ? ` (${item.leiderPunten} pt)` : ""}
+                  </strong>
+                </div>
+                <div class="reeks-meta-row">
+                  <span>2e plaats</span>
+                  <strong>
+                    {item.tweedeNaam}
+                    {item.tweedePunten ? ` (${item.tweedePunten} pt)` : ""}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="reeks-last-match" title={item.laatsteWedstrijd}>
+                {item.laatsteWedstrijd}
+              </div>
+              <div class="reeks-card-footer" style="margin-top: 0.55rem;">
+                <span>Open reeks</span>
+                <span aria-hidden="true">→</span>
+              </div>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    (function () {
+      const STORAGE_KEY = "voetbalscores_last_reeks";
+      document.querySelectorAll(".reeks-card[data-reeks-slug]").forEach((card) => {
+        card.addEventListener("click", () => {
+          try {
+            const slug = card.getAttribute("data-reeks-slug");
+            const label = card.getAttribute("data-reeks-name");
+            if (slug && label) {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify({ slug, label }));
+            }
+          } catch {}
+        });
+      });
+    })();
+  </script>
 </BaseLayout>
