@@ -565,7 +565,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       display: inline-flex;
       align-items: center;
       gap: 0.3rem;
-      padding: 0.22rem 0.62rem;
+      padding: 0.24rem 0.65rem;
       border-radius: 8px;
       font-size: 0.78rem;
       font-weight: 700;
@@ -573,27 +573,27 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
     }
 
     .kaart-pill.is-geel {
-      background: rgba(254, 240, 138, 0.22);
-      color: #fef08a;
-      border: 1px solid rgba(250, 204, 21, 0.42);
+      background: #fef9c3;
+      color: #713f12;
+      border: 1px solid #fde047;
     }
 
     .kaart-pill.is-rood {
-      background: rgba(239, 68, 68, 0.22);
-      color: #fca5a5;
-      border: 1px solid rgba(248, 113, 113, 0.45);
+      background: #fecaca;
+      color: #7f1d1d;
+      border: 1px solid #fca5a5;
     }
 
     .kaart-cel-geel {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 2rem;
-      padding: 0.2rem 0.55rem;
+      min-width: 2.1rem;
+      padding: 0.22rem 0.58rem;
       border-radius: 7px;
-      background: #fef08a;
-      color: #422006;
-      border: 1px solid #facc15;
+      background: #fef9c3;
+      color: #713f12;
+      border: 1px solid #fde047;
       font-size: 0.8rem;
       font-weight: 800;
     }
@@ -602,21 +602,14 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 2rem;
-      padding: 0.2rem 0.55rem;
+      min-width: 2.1rem;
+      padding: 0.22rem 0.58rem;
       border-radius: 7px;
-      background: #dc2626;
-      color: #ffffff;
-      border: 1px solid #ef4444;
+      background: #fecaca;
+      color: #7f1d1d;
+      border: 1px solid #fca5a5;
       font-size: 0.8rem;
       font-weight: 800;
-    }
-
-    .kaart-cel-nul {
-      display: inline-block;
-      color: var(--text-muted);
-      font-size: 0.82rem;
-      opacity: 0.65;
     }
 
     .clubfiche-chip {
@@ -764,18 +757,10 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                           <tr>
                             <td><strong>{s.speler}</strong></td>
                             <td>
-                              {s.geel > 0 ? (
-                                <span class="kaart-cel-geel">{s.geel}</span>
-                              ) : (
-                                <span class="kaart-cel-nul">0</span>
-                              )}
+                              <span class="kaart-cel-geel">{s.geel}</span>
                             </td>
                             <td>
-                              {s.rood > 0 ? (
-                                <span class="kaart-cel-rood">{s.rood}</span>
-                              ) : (
-                                <span class="kaart-cel-nul">0</span>
-                              )}
+                              <span class="kaart-cel-rood">{s.rood}</span>
                             </td>
                           </tr>
                         ))}
@@ -902,15 +887,11 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       }
 
       function renderGeelBadgeHtml(aantal) {
-        return aantal > 0
-          ? `<span class="kaart-cel-geel">${aantal}</span>`
-          : `<span class="kaart-cel-nul">0</span>`;
+        return `<span class="kaart-cel-geel">${aantal}</span>`;
       }
 
       function renderRoodBadgeHtml(aantal) {
-        return aantal > 0
-          ? `<span class="kaart-cel-rood">${aantal}</span>`
-          : `<span class="kaart-cel-nul">0</span>`;
+        return `<span class="kaart-cel-rood">${aantal}</span>`;
       }
 
       function toonGekozenPloegKaarten(gekozenSlug) {
