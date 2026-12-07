@@ -306,7 +306,7 @@ export function filterByReeks(
   return filtered;
 }
 
-export async function loadMatchPulseData() {
+export async function loadVoetbalscoresData() {
   const [ploegen, wedstrijden, kaarten, topschutters, homepageResult] =
     await Promise.all([
       fetchSheetTable(SHEET_URLS.ploegen),
@@ -330,3 +330,6 @@ export async function loadMatchPulseData() {
     homepageTeksten: parseKeyValueRows(homepageResult.records),
   };
 }
+```[cite: 12]
+
+Zeg maar wanneer je klaar bent voor het volgende bestand (`BaseLayout.astro`).
