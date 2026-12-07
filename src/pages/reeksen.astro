@@ -152,6 +152,10 @@ function bouwPeriodesVolgensWedstrijdGrens(
     (max, w) => (w.speeldag > max ? w.speeldag : max),
     0
   );
+  const hoogsteGespeeldeSpeeldag = wedstrijden.reduce(
+    (max, w) => (w.gespeeld && w.speeldag > max ? w.speeldag : max),
+    0
+  );
   const maxSpeeldag3 = Math.max(21, hoogsteSpeeldag);
 
   const vensters: Array<{
@@ -194,30 +198,24 @@ function bouwPeriodesVolgensWedstrijdGrens(
       v.max
     );
 
-    const gespeeldeInVenster = wedstrijden.filter(
-      (w) => w.gespeeld && w.speeldag >= v.min && w.speeldag <= v.max
+    const maxGespeeldInVenster = klassement.reduce(
+      (max, r) => (r.gespeeld > max ? r.gespeeld : max),
+      0
     );
-    const verwachteMatchesPerPeriode =
-      ploegenNamen.length > 1 ? (ploegenNamen.length * 10) / 2 : 0;
+    const matchesInVenster = wedstrijden.filter(
+      (w) => w.speeldag >= v.min && w.speeldag <= v.max
+    );
+    const gespeeldeMatchesInVenster = matchesInVenster.filter((w) => w.gespeeld);
 
-    // Periode 1 is afgelopen na 10 gespeelde wedstrijden/speeldagen per ploeg (of het volledige 1..10 blok),
-    // Periode 2 na 11..20, en Periode 3 zodra de laatste wedstrijd in de reeks gespeeld is.
-    const elkePloegVolledigePeriode =
-      ploegenNamen.length > 0 &&
-      klassement.every((r) => {
-        const benodigd =
-          v.periode === 3 ? Math.max(1, maxSpeeldag3 - 20) : 10;
-        return r.gespeeld >= benodigd;
-      });
-
-    const volledigBlokGespeeld =
-      verwachteMatchesPerPeriode > 0 &&
-      gespeeldeInVenster.length >= verwachteMatchesPerPeriode;
+    const isLaatsteMatchVanReeksGespeeld =
+      hoogsteSpeeldag > 0 && hoogsteGespeeldeSpeeldag >= hoogsteSpeeldag;
 
     const periodeAfgerond =
-      v.periode === 3
-        ? hoogsteSpeeldag >= 21 && (elkePloegVolledigePeriode || volledigBlokGespeeld)
-        : elkePloegVolledigePeriode || volledigBlokGespeeld;
+      v.periode === 1
+        ? maxGespeeldInVenster >= 10 || hoogsteGespeeldeSpeeldag >= 10
+        : v.periode === 2
+        ? maxGespeeldInVenster >= 10 || hoogsteGespeeldeSpeeldag >= 20
+        : isLaatsteMatchVanReeksGespeeld && gespeeldeMatchesInVenster.length > 0;
 
     const kandidaatWinnaar =
       periodeAfgerond && klassement[0] && klassement[0].gespeeld > 0
@@ -544,7 +542,6 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           <StandenTabel reeks={gekozenReeks} standen={standenInReeks} />
         </KlassementMetPeriodes>
 
-        <!-- Enkel dropdown-keuzemenu voor teams onder de stand -->
         <div class="extra-card" data-kaarten-onder-stand>
           <div class="extra-card-head">
             <h2>Kaarten per team — <span data-kaarten-reeks-label>{gekozenReeks}</span></h2>
@@ -911,7 +908,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           .filter((w) => w.thuis !== "" && w.uit !== "");
       }
 
-      function updatePeriodesClient(ploegenRows, wedstrijdenVerrijkt, doelReeks) {
+      function updatePeriodesClient(ploegenRows, wedstrijdenVerrijkt) {
         const ploegenNamen = Array.from(
           new Set(
             [
@@ -923,6 +920,10 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
 
         const hoogsteSpeeldag = wedstrijdenVerrijkt.reduce(
           (max, w) => (w.speeldag > max ? w.speeldag : max),
+          0
+        );
+        const hoogsteGespeeldeSpeeldag = wedstrijdenVerrijkt.reduce(
+          (max, w) => (w.gespeeld && w.speeldag > max ? w.speeldag : max),
           0
         );
         const maxDag3 = Math.max(21, hoogsteSpeeldag);
@@ -997,18 +998,23 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
               return a.ploeg.localeCompare(b.ploeg, "nl");
             });
 
-          const gespeeldeInVenster = wedstrijdenVerrijkt.filter(
-            (w) => w.gespeeld && w.speeldag >= v.min && w.speeldag <= v.max
+          const maxGespeeldInVenster = klassement.reduce(
+            (max, r) => (r.gespeeld > max ? r.gespeeld : max),
+            0
           );
-          const verwachteMatches = ploegenNamen.length > 1 ? (ploegenNamen.length * 10) / 2 : 0;
-          const benodigdPerPloeg = v.periode === 3 ? Math.max(1, maxDag3 - 20) : 10;
-          const elkePloegVolledig =
-            ploegenNamen.length > 0 && klassement.every((r) => r.gespeeld >= benodigdPerPloeg);
-          const volledigBlok = verwachteMatches > 0 && gespeeldeInVenster.length >= verwachteMatches;
+          const matchesInVenster = wedstrijdenVerrijkt.filter(
+            (w) => w.speeldag >= v.min && w.speeldag <= v.max
+          );
+          const gespeeldeMatchesInVenster = matchesInVenster.filter((w) => w.gespeeld);
+          const isLaatsteMatchVanReeksGespeeld =
+            hoogsteSpeeldag > 0 && hoogsteGespeeldeSpeeldag >= hoogsteSpeeldag;
+
           const periodeAfgerond =
-            v.periode === 3
-              ? hoogsteSpeeldag >= 21 && (elkePloegVolledig || volledigBlok)
-              : elkePloegVolledig || volledigBlok;
+            v.periode === 1
+              ? maxGespeeldInVenster >= 10 || hoogsteGespeeldeSpeeldag >= 10
+              : v.periode === 2
+              ? maxGespeeldInVenster >= 10 || hoogsteGespeeldeSpeeldag >= 20
+              : isLaatsteMatchVanReeksGespeeld && gespeeldeMatchesInVenster.length > 0;
 
           const kandidaat =
             periodeAfgerond && klassement[0] && klassement[0].gespeeld > 0
@@ -1265,7 +1271,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
           const wedstrijdenVerrijkt = verrijkWedstrijdenClient(
             filterRowsClient(parseCsvClient(wedstrijdenCsv), doelReeks, "wedstrijden")
           );
-          updatePeriodesClient(ploegenRows, wedstrijdenVerrijkt, doelReeks);
+          updatePeriodesClient(ploegenRows, wedstrijdenVerrijkt);
         } catch {}
       }
 
