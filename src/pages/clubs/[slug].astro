@@ -19,6 +19,37 @@ interface VormItem {
   uitslag: string;
 }
 
+interface ClubPageProps {
+  clubNaam: string;
+  clubReeks: string;
+  clubAdres: string;
+  clubLat: number | null;
+  clubLng: number | null;
+  rangschikking: string | number;
+  gespeeldAantal: string | number;
+  gewonnenAantal: string | number;
+  gelijkAantal: string | number;
+  verlorenAantal: string | number;
+  doelpuntenVoor: string | number;
+  doelpuntenTegen: string | number;
+  doelsaldo: string | number;
+  puntenAantal: string | number;
+  vormReeks: VormItem[];
+  vorigeWedstrijd: VerrijkteWedstrijd | null;
+  volgendeWedstrijd: VerrijkteWedstrijd | null;
+  clubWedstrijden: {
+    datum: string;
+    speeldag: number;
+    thuis: string;
+    uit: string;
+    uitslag: string;
+    gespeeld: boolean;
+  }[];
+  clubTopschutters: { speler: string; goals: number }[];
+  clubKaarten: { speler: string; geel: number; rood: number }[];
+  actueleReeksen: string[];
+}
+
 function slugifyClub(naam: string): string {
   return String(naam || "")
     .toLowerCase()
@@ -100,199 +131,247 @@ function vindVorigeEnVolgendeLokaal(
   };
 }
 
-const rawSlug = String(Astro.params.slug || "").trim();
-const targetSlug = slugifyClub(rawSlug);
+export async function getStaticPaths() {
+  let actueleReeksen: string[] = [...REEKSEN];
+  let ploegenRows: Record<string, string>[] = [];
+  let wedstrijdenRows: Record<string, string>[] = [];
+  let topschuttersRows: Record<string, string>[] = [];
+  let kaartenRows: Record<string, string>[] = [];
 
-let actueleReeksen: string[] = [...REEKSEN];
-let clubNaam = rawSlug ? rawSlug.replace(/-/g, " ") : "Onbekende club";
-let clubReeks = "";
-let clubAdres = "";
-let clubLat: number | null = null;
-let clubLng: number | null = null;
-let gevonden = false;
-
-let rangschikking: string | number = "—";
-let gespeeldAantal: string | number = "—";
-let gewonnenAantal: string | number = "—";
-let gelijkAantal: string | number = "—";
-let verlorenAantal: string | number = "—";
-let doelpuntenVoor: string | number = "—";
-let doelpuntenTegen: string | number = "—";
-let doelsaldo: string | number = "—";
-let puntenAantal: string | number = "—";
-
-let vormReeks: VormItem[] = [];
-let vorigeWedstrijd: VerrijkteWedstrijd | null = null;
-let volgendeWedstrijd: VerrijkteWedstrijd | null = null;
-let clubWedstrijden: {
-  datum: string;
-  speeldag: number;
-  thuis: string;
-  uit: string;
-  uitslag: string;
-  gespeeld: boolean;
-}[] = [];
-let clubTopschutters: { speler: string; goals: number }[] = [];
-let clubKaarten: { speler: string; geel: number; rood: number }[] = [];
-
-try {
-  const data = await loadVoetbalscoresData();
-  if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
-    actueleReeksen = data.reeksen;
+  try {
+    const data = await loadVoetbalscoresData();
+    if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
+      actueleReeksen = data.reeksen;
+    }
+    ploegenRows = Array.isArray(data?.ploegen) ? data.ploegen : [];
+    wedstrijdenRows = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
+    topschuttersRows = Array.isArray(data?.topschutters) ? data.topschutters : [];
+    kaartenRows = Array.isArray(data?.kaarten) ? data.kaarten : [];
+  } catch {
+    // Gebruik fallback
   }
 
-  const ploegenRows = Array.isArray(data?.ploegen) ? data.ploegen : [];
-  const wedstrijdenRows = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
-  const topschuttersRows = Array.isArray(data?.topschutters) ? data.topschutters : [];
-  const kaartenRows = Array.isArray(data?.kaarten) ? data.kaarten : [];
+  const clubInfoMap = new Map<string, { naam: string; reeks: string }>();
 
   for (const row of ploegenRows) {
     const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
-    if (naam && slugifyClub(naam) === targetSlug) {
-      clubNaam = naam;
-      clubReeks = pickField(row, ["reeks", "divisie", "competitie"], "").trim();
-      gevonden = true;
-      break;
+    const s = slugifyClub(naam);
+    if (s && !clubInfoMap.has(s)) {
+      clubInfoMap.set(s, {
+        naam,
+        reeks: pickField(row, ["reeks", "divisie", "competitie"], "").trim(),
+      });
     }
   }
 
-  if (!gevonden) {
-    for (const row of wedstrijdenRows) {
-      for (const veld of [
-        pickField(row, ["thuis", "thuisploeg", "home"], "").trim(),
-        pickField(row, ["uit", "uitploeg", "away"], "").trim(),
-      ]) {
-        if (veld && slugifyClub(veld) === targetSlug) {
-          clubNaam = veld;
-          clubReeks = pickField(row, ["reeks", "divisie", "competitie"], "").trim();
-          gevonden = true;
-          break;
-        }
+  for (const row of wedstrijdenRows) {
+    const reeks = pickField(row, ["reeks", "divisie", "competitie"], "").trim();
+    for (const veld of [
+      pickField(row, ["thuis", "thuisploeg", "home"], "").trim(),
+      pickField(row, ["uit", "uitploeg", "away"], "").trim(),
+    ]) {
+      const s = slugifyClub(veld);
+      if (s && !clubInfoMap.has(s)) {
+        clubInfoMap.set(s, { naam: veld, reeks });
       }
-      if (gevonden) break;
     }
+  }
+
+  if (clubInfoMap.size === 0) {
+    clubInfoMap.set("club", { naam: "Club", reeks: "" });
   }
 
   const coordsList = ploegenRows.map(toPloegCoords);
-  const matchCoord = coordsList.find((c) => slugifyClub(c.naam) === targetSlug);
-  if (matchCoord) {
-    clubAdres = matchCoord.adres;
-    clubLat = matchCoord.lat;
-    clubLng = matchCoord.lng;
-    if (!clubReeks && matchCoord.reeks) {
-      clubReeks = matchCoord.reeks;
-    }
-  }
+  const alleVerrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(wedstrijdenRows);
 
-  if (clubReeks) {
-    const reeksPloegen = ploegenRows
-      .filter(
+  return Array.from(clubInfoMap.entries()).map(([slug, info]) => {
+    const clubNaam = info.naam;
+    let clubReeks = info.reeks;
+    let clubAdres = "";
+    let clubLat: number | null = null;
+    let clubLng: number | null = null;
+
+    const matchCoord = coordsList.find((c) => slugifyClub(c.naam) === slug);
+    if (matchCoord) {
+      clubAdres = matchCoord.adres;
+      clubLat = matchCoord.lat;
+      clubLng = matchCoord.lng;
+      if (!clubReeks && matchCoord.reeks) {
+        clubReeks = matchCoord.reeks;
+      }
+    }
+
+    let rangschikking: string | number = "—";
+    let gespeeldAantal: string | number = "—";
+    let gewonnenAantal: string | number = "—";
+    let gelijkAantal: string | number = "—";
+    let verlorenAantal: string | number = "—";
+    let doelpuntenVoor: string | number = "—";
+    let doelpuntenTegen: string | number = "—";
+    let doelsaldo: string | number = "—";
+    let puntenAantal: string | number = "—";
+
+    if (clubReeks) {
+      const reeksPloegen = ploegenRows
+        .filter(
+          (row) =>
+            pickField(row, ["reeks", "divisie", "competitie"], "")
+              .trim()
+              .toLowerCase() === clubReeks.toLowerCase() &&
+            pickField(row, ["ploeg", "team", "naam", "club"], "").trim() !== ""
+        )
+        .sort((a, b) => {
+          const ptnDiff =
+            toNumber(pickField(b, ["punten", "ptn", "pts"], "0")) -
+            toNumber(pickField(a, ["punten", "ptn", "pts"], "0"));
+          if (ptnDiff !== 0) return ptnDiff;
+          const wDiff =
+            toNumber(pickField(b, ["w", "gewonnen"], "0")) -
+            toNumber(pickField(a, ["w", "gewonnen"], "0"));
+          if (wDiff !== 0) return wDiff;
+          const dsDiff =
+            toNumber(pickField(b, ["ds", "doelsaldo", "saldo"], "0")) -
+            toNumber(pickField(a, ["ds", "doelsaldo", "saldo"], "0"));
+          if (dsDiff !== 0) return dsDiff;
+          return pickField(a, ["ploeg", "team", "naam", "club"], "").localeCompare(
+            pickField(b, ["ploeg", "team", "naam", "club"], ""),
+            "nl"
+          );
+        });
+
+      const idx = reeksPloegen.findIndex(
         (row) =>
-          pickField(row, ["reeks", "divisie", "competitie"], "")
-            .trim()
-            .toLowerCase() === clubReeks.toLowerCase() &&
-          pickField(row, ["ploeg", "team", "naam", "club"], "").trim() !== ""
-      )
-      .sort((a, b) => {
-        const ptnDiff =
-          toNumber(pickField(b, ["punten", "ptn", "pts"], "0")) -
-          toNumber(pickField(a, ["punten", "ptn", "pts"], "0"));
-        if (ptnDiff !== 0) return ptnDiff;
-        const wDiff =
-          toNumber(pickField(b, ["w", "gewonnen"], "0")) -
-          toNumber(pickField(a, ["w", "gewonnen"], "0"));
-        if (wDiff !== 0) return wDiff;
-        const dsDiff =
-          toNumber(pickField(b, ["ds", "doelsaldo", "saldo"], "0")) -
-          toNumber(pickField(a, ["ds", "doelsaldo", "saldo"], "0"));
-        if (dsDiff !== 0) return dsDiff;
-        return pickField(a, ["ploeg", "team", "naam", "club"], "").localeCompare(
-          pickField(b, ["ploeg", "team", "naam", "club"], ""),
-          "nl"
-        );
-      });
-
-    const idx = reeksPloegen.findIndex(
-      (row) =>
-        slugifyClub(pickField(row, ["ploeg", "team", "naam", "club"], "")) ===
-        targetSlug
-    );
-    if (idx >= 0) {
-      const rij = reeksPloegen[idx];
-      rangschikking = idx + 1;
-      gespeeldAantal = pickField(rij, ["gs", "gespeeld", "wed", "m"], "—");
-      gewonnenAantal = pickField(rij, ["w", "gewonnen", "v_w"], "—");
-      gelijkAantal = pickField(rij, ["g", "gelijk", "d"], "—");
-      verlorenAantal = pickField(rij, ["v", "verloren", "l"], "—");
-      doelpuntenVoor = pickField(rij, ["dv", "goals voor", "doelpunten voor", "gf"], "—");
-      doelpuntenTegen = pickField(
-        rij,
-        ["dt", "goals tegen", "doelpunten tegen", "ga"],
-        "—"
+          slugifyClub(pickField(row, ["ploeg", "team", "naam", "club"], "")) === slug
       );
-      doelsaldo = pickField(rij, ["ds", "doelsaldo", "saldo", "gd"], "—");
-      puntenAantal = pickField(rij, ["punten", "ptn", "pts"], "—");
+      if (idx >= 0) {
+        const rij = reeksPloegen[idx];
+        rangschikking = idx + 1;
+        gespeeldAantal = pickField(rij, ["gs", "gespeeld", "wed", "m"], "—");
+        gewonnenAantal = pickField(rij, ["w", "gewonnen", "v_w"], "—");
+        gelijkAantal = pickField(rij, ["g", "gelijk", "d"], "—");
+        verlorenAantal = pickField(rij, ["v", "verloren", "l"], "—");
+        doelpuntenVoor = pickField(
+          rij,
+          ["dv", "goals voor", "doelpunten voor", "gf"],
+          "—"
+        );
+        doelpuntenTegen = pickField(
+          rij,
+          ["dt", "goals tegen", "doelpunten tegen", "ga"],
+          "—"
+        );
+        doelsaldo = pickField(rij, ["ds", "doelsaldo", "saldo", "gd"], "—");
+        puntenAantal = pickField(rij, ["punten", "ptn", "pts"], "—");
+      }
     }
-  }
 
-  const verrijkt = verrijkWedstrijdenMetSpeeldag(wedstrijdenRows).filter(
-    (w) =>
-      slugifyClub(w.thuis) === targetSlug || slugifyClub(w.uit) === targetSlug
-  );
+    const verrijkt = alleVerrijkteWedstrijden.filter(
+      (w) => slugifyClub(w.thuis) === slug || slugifyClub(w.uit) === slug
+    );
 
-  vormReeks = berekenVormReeksLokaal(verrijkt, clubNaam, 5);
-  const nabije = vindVorigeEnVolgendeLokaal(verrijkt, clubNaam);
-  vorigeWedstrijd = nabije.vorige;
-  volgendeWedstrijd = nabije.volgende;
+    const vormReeks = berekenVormReeksLokaal(verrijkt, clubNaam, 5);
+    const nabije = vindVorigeEnVolgendeLokaal(verrijkt, clubNaam);
 
-  clubWedstrijden = verrijkt.map((w) => ({
-    datum: w.datum,
-    speeldag: w.speeldag,
-    thuis: w.thuis,
-    uit: w.uit,
-    uitslag:
-      w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
-        ? `${w.goalsThuis} - ${w.goalsUit}`
-        : "Nog te spelen",
-    gespeeld: w.gespeeld,
-  }));
+    const clubWedstrijden = verrijkt.map((w) => ({
+      datum: w.datum,
+      speeldag: w.speeldag,
+      thuis: w.thuis,
+      uit: w.uit,
+      uitslag:
+        w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
+          ? `${w.goalsThuis} - ${w.goalsUit}`
+          : "Nog te spelen",
+      gespeeld: w.gespeeld,
+    }));
 
-  clubTopschutters = topschuttersRows
-    .filter((row) => {
-      const ploegVeld = pickField(
-        row,
-        ["ploeg", "team", "club", "vereniging"],
-        ""
-      ).trim();
-      return ploegVeld && slugifyClub(ploegVeld) === targetSlug;
-    })
-    .map((row) => ({
-      speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
-      goals: toNumber(
-        pickField(row, ["goals", "doelpunten", "treffers", "aantal"], "0")
-      ),
-    }))
-    .filter((s) => s.speler !== "")
-    .sort((a, b) => b.goals - a.goals);
+    const clubTopschutters = topschuttersRows
+      .filter((row) => {
+        const ploegVeld = pickField(
+          row,
+          ["ploeg", "team", "club", "vereniging"],
+          ""
+        ).trim();
+        return ploegVeld && slugifyClub(ploegVeld) === slug;
+      })
+      .map((row) => ({
+        speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
+        goals: toNumber(
+          pickField(row, ["goals", "doelpunten", "treffers", "aantal"], "0")
+        ),
+      }))
+      .filter((s) => s.speler !== "")
+      .sort((a, b) => b.goals - a.goals);
 
-  clubKaarten = kaartenRows
-    .filter((row) => {
-      const ploegVeld = pickField(
-        row,
-        ["ploeg", "team", "club", "vereniging"],
-        ""
-      ).trim();
-      return ploegVeld && slugifyClub(ploegVeld) === targetSlug;
-    })
-    .map((row) => ({
-      speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
-      geel: toNumber(pickField(row, ["geel", "gele kaarten", "yellow"], "0")),
-      rood: toNumber(pickField(row, ["rood", "rode kaarten", "red"], "0")),
-    }))
-    .filter((k) => k.speler !== "" && (k.geel > 0 || k.rood > 0));
-} catch {
-  // Gebruik fallbackwaarden
+    const clubKaarten = kaartenRows
+      .filter((row) => {
+        const ploegVeld = pickField(
+          row,
+          ["ploeg", "team", "club", "vereniging"],
+          ""
+        ).trim();
+        return ploegVeld && slugifyClub(ploegVeld) === slug;
+      })
+      .map((row) => ({
+        speler: pickField(row, ["speler", "naam", "player"], "Onbekend").trim(),
+        geel: toNumber(pickField(row, ["geel", "gele kaarten", "yellow"], "0")),
+        rood: toNumber(pickField(row, ["rood", "rode kaarten", "red"], "0")),
+      }))
+      .filter((k) => k.speler !== "" && (k.geel > 0 || k.rood > 0));
+
+    const props: ClubPageProps = {
+      clubNaam,
+      clubReeks,
+      clubAdres,
+      clubLat,
+      clubLng,
+      rangschikking,
+      gespeeldAantal,
+      gewonnenAantal,
+      gelijkAantal,
+      verlorenAantal,
+      doelpuntenVoor,
+      doelpuntenTegen,
+      doelsaldo,
+      puntenAantal,
+      vormReeks,
+      vorigeWedstrijd: nabije.vorige,
+      volgendeWedstrijd: nabije.volgende,
+      clubWedstrijden,
+      clubTopschutters,
+      clubKaarten,
+      actueleReeksen,
+    };
+
+    return {
+      params: { slug },
+      props,
+    };
+  });
 }
+
+const {
+  clubNaam,
+  clubReeks,
+  clubAdres,
+  clubLat,
+  clubLng,
+  rangschikking,
+  gespeeldAantal,
+  gewonnenAantal,
+  gelijkAantal,
+  verlorenAantal,
+  doelpuntenVoor,
+  doelpuntenTegen,
+  doelsaldo,
+  puntenAantal,
+  vormReeks,
+  vorigeWedstrijd,
+  volgendeWedstrijd,
+  clubWedstrijden,
+  clubTopschutters,
+  clubKaarten,
+  actueleReeksen,
+} = Astro.props as ClubPageProps;
 
 const routeUrl = maakGoogleMapsRouteUrl(clubAdres, clubNaam);
 const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
