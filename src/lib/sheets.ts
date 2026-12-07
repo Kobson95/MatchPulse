@@ -331,5 +331,3 @@ export async function loadVoetbalscoresData() {
   };
 }
 ```[cite: 12]
-
-Zeg maar wanneer je klaar bent voor het volgende bestand (`BaseLayout.astro`).
