@@ -875,6 +875,36 @@ const kaartenPerPloegGroepen: {
       const CACHE_KEY = "voetbalscores_csv_cache_v1";
       const CACHE_TTL_MS = 5 * 60 * 1000;
 
+      const MAANDEN_NL = {
+        januari: 0,
+        februari: 1,
+        maart: 2,
+        april: 3,
+        mei: 4,
+        juni: 5,
+        juli: 6,
+        augustus: 7,
+        september: 8,
+        oktober: 9,
+        november: 10,
+        december: 11,
+      };
+
+      const MAANDEN_KORT_NL = [
+        "jan",
+        "feb",
+        "mrt",
+        "apr",
+        "mei",
+        "jun",
+        "jul",
+        "aug",
+        "sep",
+        "okt",
+        "nov",
+        "dec",
+      ];
+
       let memCache = null;
       let actueleSpeeldagGroepen = [];
       let geselecteerdeSpeeldag = null;
@@ -941,6 +971,76 @@ const kaartenPerPloegGroepen: {
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;")
           .replace(/"/g, "&quot;");
+      }
+
+      function parseDatumObj(raw) {
+        const clean = String(raw || "").replace(/\s+/g, " ").trim();
+        if (!clean) return null;
+        const match = clean.match(/^(\d{1,2})\s+([a-zà-ÿ]+)\s+(\d{4})$/i);
+        if (match) {
+          const dag = parseInt(match[1], 10);
+          const maandIdx = MAANDEN_NL[match[2].toLowerCase()];
+          const jaar = parseInt(match[3], 10);
+          if (Number.isFinite(dag) && maandIdx !== undefined && Number.isFinite(jaar)) {
+            const d = new Date(Date.UTC(jaar, maandIdx, dag));
+            return {
+              raw: clean,
+              dag,
+              maandIdx,
+              jaar,
+              ts: d.getTime(),
+            };
+          }
+        }
+        return { raw: clean, dag: null, maandIdx: null, jaar: null, ts: Number.POSITIVE_INFINITY };
+      }
+
+      function formatKortDatum(obj) {
+        if (!obj || obj.dag === null || obj.maandIdx === null) return obj ? obj.raw : "";
+        return `${obj.dag} ${MAANDEN_KORT_NL[obj.maandIdx]} ${obj.jaar}`;
+      }
+
+      function formatDatumsReeks(datums) {
+        const uniekeMap = new Map();
+        for (const d of datums || []) {
+          const clean = String(d || "").replace(/\s+/g, " ").trim();
+          if (!clean) continue;
+          const parsed = parseDatumObj(clean);
+          const key = parsed && Number.isFinite(parsed.ts) ? String(parsed.ts) : clean.toLowerCase();
+          if (!uniekeMap.has(key)) {
+            uniekeMap.set(key, parsed);
+          }
+        }
+
+        const gesorteerd = Array.from(uniekeMap.values()).sort((a, b) => {
+          if (a.ts !== b.ts) return a.ts - b.ts;
+          return a.raw.localeCompare(b.raw, "nl");
+        });
+
+        if (gesorteerd.length === 0) return "";
+        if (gesorteerd.length === 1) return gesorteerd[0].raw;
+
+        const alleZelfdeMaandEnJaar =
+          gesorteerd.every((p) => p.dag !== null && p.maandIdx !== null && p.jaar !== null) &&
+          gesorteerd.every(
+            (p) => p.maandIdx === gesorteerd[0].maandIdx && p.jaar === gesorteerd[0].jaar
+          );
+
+        if (alleZelfdeMaandEnJaar) {
+          const dagen = gesorteerd.map((p) => String(p.dag));
+          const maandEnJaar = gesorteerd[0].raw.replace(/^\d{1,2}\s+/, "");
+          if (gesorteerd.length >= 3) {
+            return `${dagen[0]} – ${dagen[dagen.length - 1]} ${maandEnJaar}`;
+          }
+          return `${dagen[0]} & ${dagen[1]} ${maandEnJaar}`;
+        }
+
+        const eerste = gesorteerd[0];
+        const laatste = gesorteerd[gesorteerd.length - 1];
+        if (gesorteerd.length >= 3) {
+          return `${formatKortDatum(eerste)} – ${formatKortDatum(laatste)}`;
+        }
+        return `${formatKortDatum(eerste)} & ${formatKortDatum(laatste)}`;
       }
 
       function renderClubNaamHtml(ploeg, extraClass = "") {
@@ -1449,8 +1549,9 @@ const kaartenPerPloegGroepen: {
 
         const gespeeldAantal = gekozenGroep.wedstrijden.filter((w) => w.gespeeld).length;
         const totaalAantal = gekozenGroep.wedstrijden.length;
+        const datumLabel = formatDatumsReeks(gekozenGroep.datums);
         const metaDelen = [];
-        if (gekozenGroep.datum) metaDelen.push(gekozenGroep.datum);
+        if (datumLabel) metaDelen.push(datumLabel);
         metaDelen.push(`${gespeeldAantal}/${totaalAantal} gespeeld`);
 
         titelEl.textContent = `Speeldag ${gekozenGroep.speeldag}`;
@@ -1463,12 +1564,13 @@ const kaartenPerPloegGroepen: {
         stripEl.innerHTML = actueleSpeeldagGroepen
           .map((groep) => {
             const isActive = groep.speeldag === gekozenGroep.speeldag;
+            const grpDatum = formatDatumsReeks(groep.datums);
             return `<button
               type="button"
               class="sd-num-btn ${isActive ? "is-active" : ""}"
               data-speeldag-knop="${groep.speeldag}"
               aria-pressed="${isActive ? "true" : "false"}"
-              title="Speeldag ${groep.speeldag}${groep.datum ? ` (${groep.datum})` : ""}"
+              title="Speeldag ${groep.speeldag}${grpDatum ? ` (${grpDatum})` : ""}"
             >${groep.speeldag}</button>`;
           })
           .join("");
@@ -1535,8 +1637,9 @@ const kaartenPerPloegGroepen: {
         groepenEl.innerHTML = zichtbareGroepen
           .map((groep) => {
             const gespeeldInGroep = groep.wedstrijden.filter((w) => w.gespeeld).length;
+            const datumLabel = formatDatumsReeks(groep.datums);
             const metaParts = [];
-            if (groep.datum) metaParts.push(groep.datum);
+            if (datumLabel) metaParts.push(datumLabel);
             metaParts.push(`${gespeeldInGroep}/${groep.wedstrijden.length} gespeeld`);
 
             return `<article class="wo-day-card" id="wo-sd-${groep.speeldag}">
@@ -1561,12 +1664,14 @@ const kaartenPerPloegGroepen: {
           if (!groepMap.has(sdNr)) {
             groepMap.set(sdNr, {
               speeldag: sdNr,
-              datum: w.datum || "",
+              datums: [],
               wedstrijden: [],
             });
           }
           const groep = groepMap.get(sdNr);
-          if (!groep.datum && w.datum) groep.datum = w.datum;
+          if (w.datum && !groep.datums.includes(w.datum)) {
+            groep.datums.push(w.datum);
+          }
           groep.wedstrijden.push(w);
         }
 
