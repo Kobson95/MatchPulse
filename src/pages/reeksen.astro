@@ -680,24 +680,11 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
       font-weight: 800;
     }
 
-    .laatste-geel-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.3rem;
-      padding: 0.22rem 0.58rem;
-      border-radius: 7px;
-      background: rgba(254, 249, 195, 0.14);
-      color: #fef08a;
-      border: 1px solid rgba(253, 224, 71, 0.32);
-      font-size: 0.78rem;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    .laatste-geel-leeg {
+    .datum-neutraal {
       color: var(--text-muted);
-      font-size: 0.8rem;
+      font-size: 0.84rem;
+      font-weight: 500;
+      white-space: nowrap;
     }
 
     .clubfiche-chip {
@@ -856,11 +843,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                               <span class="kaart-cel-rood">{s.rood}</span>
                             </td>
                             <td>
-                              {s.laatsteGeel ? (
-                                <span class="laatste-geel-badge">🟨 {s.laatsteGeel}</span>
-                              ) : (
-                                <span class="laatste-geel-leeg">—</span>
-                              )}
+                              <span class="datum-neutraal">{s.laatsteGeel || "—"}</span>
                             </td>
                           </tr>
                         ))}
@@ -955,11 +938,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
                           </span>
                         </td>
                         <td>
-                          {laatsteGeel ? (
-                            <span class="laatste-geel-badge">🟨 {laatsteGeel}</span>
-                          ) : (
-                            <span class="laatste-geel-leeg">—</span>
-                          )}
+                          <span class="datum-neutraal">{laatsteGeel || "—"}</span>
                         </td>
                       </tr>
                     );
@@ -1019,9 +998,7 @@ const gesorteerdeKaarten = [...kaartenInReeks].sort((a, b) => {
 
       function renderLaatsteGeelHtml(datum) {
         const clean = String(datum ?? "").trim();
-        return clean
-          ? `<span class="laatste-geel-badge">🟨 ${escapeHtml(clean)}</span>`
-          : `<span class="laatste-geel-leeg">—</span>`;
+        return `<span class="datum-neutraal">${clean ? escapeHtml(clean) : "—"}</span>`;
       }
 
       function toonGekozenPloegKaarten(gekozenSlug) {
