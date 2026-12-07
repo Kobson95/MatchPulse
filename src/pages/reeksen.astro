@@ -858,12 +858,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       background: var(--accent-soft);
     }
 
-    @media (min-width: 641px) {
-      #kaarten thead th.th-laatste-kaart .label-mobiel {
-        display: none;
-      }
-    }
-
     @media (max-width: 640px) {
       .sub-header-row {
         flex-wrap: nowrap;
@@ -979,62 +973,6 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         width: 1.18rem;
         height: 1.18rem;
         font-size: 0.68rem;
-      }
-
-      #kaarten table {
-        width: 100%;
-        table-layout: fixed;
-        font-size: 0.75rem;
-      }
-
-      #kaarten thead th,
-      #kaarten tbody td {
-        padding: 0.5rem 0.3rem;
-      }
-
-      #kaarten thead th:nth-child(1),
-      #kaarten tbody td:nth-child(1) {
-        width: 33%;
-        white-space: normal;
-        line-height: 1.22;
-        word-break: break-word;
-      }
-
-      #kaarten thead th:nth-child(2),
-      #kaarten tbody td:nth-child(2) {
-        width: 28%;
-        white-space: normal;
-        line-height: 1.22;
-        word-break: break-word;
-      }
-
-      #kaarten thead th:nth-child(3),
-      #kaarten tbody td:nth-child(3),
-      #kaarten thead th:nth-child(4),
-      #kaarten tbody td:nth-child(4) {
-        width: 10%;
-        padding-left: 0.12rem;
-        padding-right: 0.12rem;
-      }
-
-      #kaarten thead th:nth-child(5),
-      #kaarten tbody td:nth-child(5) {
-        width: 19%;
-        white-space: nowrap;
-        text-align: right;
-        padding-right: 0.4rem;
-        font-size: 0.72rem;
-      }
-
-      #kaarten thead th.th-laatste-kaart .label-desktop {
-        display: none;
-      }
-
-      #kaarten .card-yellow,
-      #kaarten .card-red {
-        min-width: 1.35rem;
-        padding: 0.12rem 0.3rem;
-        font-size: 0.72rem;
       }
     }
   </style>
@@ -2323,10 +2261,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             <th>Ploeg</th>
             <th class="col-center">Geel</th>
             <th class="col-center">Rood</th>
-            <th class="th-laatste-kaart">
-              <span class="label-desktop">Laatste gele kaart</span>
-              <span class="label-mobiel">Laatste</span>
-            </th>
+            <th>Laatste gele kaart</th>
           </tr></thead>
           <tbody>${body}</tbody>
         </table></div>`;
