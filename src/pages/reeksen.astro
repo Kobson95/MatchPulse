@@ -429,6 +429,89 @@ const kaartenPerPloegGroepen: {
       color: var(--text-muted, #94a3b8);
     }
 
+    /* Volledig wedstrijden- en uitslagenoverzicht in tab Wedstrijden */
+    .wo-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 1.1rem;
+    }
+
+    .wo-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      padding-bottom: 0.85rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    }
+
+    .wo-filter-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+
+    .wo-filter-btn {
+      padding: 0.34rem 0.72rem;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      background: rgba(148, 163, 184, 0.07);
+      color: #cbd5e1;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .wo-filter-btn:hover {
+      color: #f8fafc;
+      border-color: rgba(34, 197, 94, 0.42);
+    }
+
+    .wo-filter-btn.is-active {
+      background: rgba(34, 197, 94, 0.18);
+      border-color: rgba(34, 197, 94, 0.48);
+      color: #86efac;
+    }
+
+    .wo-day-card {
+      background: linear-gradient(180deg, rgba(17, 26, 46, 0.96), rgba(11, 18, 33, 0.98));
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      border-radius: 16px;
+      padding: 1rem 1.2rem;
+      box-shadow:
+        0 14px 32px -20px rgba(0, 0, 0, 0.65),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .wo-day-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      padding-bottom: 0.65rem;
+      margin-bottom: 0.45rem;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+      flex-wrap: wrap;
+    }
+
+    .wo-day-title {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 750;
+      color: #f8fafc;
+      letter-spacing: -0.01em;
+    }
+
+    .wo-day-meta {
+      font-size: 0.76rem;
+      color: var(--text-muted, #94a3b8);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
     .extra-card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -612,7 +695,8 @@ const kaartenPerPloegGroepen: {
     }
 
     @media (max-width: 640px) {
-      .sd-card {
+      .sd-card,
+      .wo-day-card {
         padding: 0.95rem 0.85rem;
         border-radius: 15px;
       }
@@ -717,6 +801,30 @@ const kaartenPerPloegGroepen: {
 
         <div id="panel-wedstrijden" class="tab-panel" role="tabpanel">
           <WedstrijdenOverzicht reeks={startReeksLabel} wedstrijden={verrijkteWedstrijden} />
+
+          <section class="sd-card" aria-label="Alle wedstrijden en uitslagen">
+            <div class="sd-head">
+              <div class="sd-title-wrap">
+                <span class="sd-accent" aria-hidden="true"></span>
+                <h2 data-wedstrijden-titel>Wedstrijden & Uitslagen — {startReeksLabel}</h2>
+              </div>
+              <span class="sd-meta" data-wedstrijden-meta></span>
+            </div>
+
+            <div class="wo-toolbar">
+              <div class="wo-filter-group" role="group" aria-label="Filter wedstrijden">
+                <button type="button" class="wo-filter-btn is-active" data-wo-filter="alle">Alle</button>
+                <button type="button" class="wo-filter-btn" data-wo-filter="gespeeld">Uitslagen</button>
+                <button type="button" class="wo-filter-btn" data-wo-filter="nog">Nog te spelen</button>
+              </div>
+
+              <div class="sd-strip" data-wo-speeldag-strip role="group" aria-label="Spring naar speeldag"></div>
+            </div>
+
+            <div class="wo-shell" data-wo-groepen>
+              <p class="empty-state">Nog geen wedstrijden beschikbaar voor deze reeks.</p>
+            </div>
+          </section>
         </div>
 
         <div id="panel-topschutters" class="tab-panel" role="tabpanel">
@@ -791,6 +899,8 @@ const kaartenPerPloegGroepen: {
       let actueleSpeeldagGroepen = [];
       let geselecteerdeSpeeldag = null;
       let actueleSpeeldagNr = null;
+      let actieveWedstrijdenFilter = "alle";
+      let actieveWedstrijdenReeksLabel = startReeksLabel;
 
       function leesCache() {
         if (memCache && Date.now() - memCache.ts < CACHE_TTL_MS) {
@@ -861,6 +971,20 @@ const kaartenPerPloegGroepen: {
           return `<a href="/clubs/${encodeURIComponent(slug)}" class="${cls}" title="${escapeHtml(clean)}">${escapeHtml(clean)}</a>`;
         }
         return `<span class="sd-club-naam ${escapeHtml(extraClass)}" title="${escapeHtml(clean)}">${escapeHtml(clean)}</span>`;
+      }
+
+      function renderWedstrijdRijHtml(w) {
+        const isPlayed = w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null;
+        const scoreLabel = isPlayed ? `${w.goalsThuis} - ${w.goalsUit}` : "Nog te spelen";
+        const scoreClass = isPlayed ? "sd-score-pill is-played" : "sd-score-pill is-pending";
+        const homeWon = isPlayed && w.goalsThuis > w.goalsUit;
+        const awayWon = isPlayed && w.goalsUit > w.goalsThuis;
+
+        return `<div class="sd-match-row">
+          <span class="sd-team-home">${renderClubNaamHtml(w.thuis, homeWon ? "sd-winner" : "")}</span>
+          <span class="${scoreClass}">${escapeHtml(scoreLabel)}</span>
+          <span class="sd-team-away">${renderClubNaamHtml(w.uit, awayWon ? "sd-winner" : "")}</span>
+        </div>`;
       }
 
       function renderGeelBadgeHtml(aantal) {
@@ -1370,24 +1494,86 @@ const kaartenPerPloegGroepen: {
           .join("");
 
         listEl.innerHTML = gekozenGroep.wedstrijden
-          .map((w) => {
-            const isPlayed = w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null;
-            const scoreLabel = isPlayed ? `${w.goalsThuis} - ${w.goalsUit}` : "Nog te spelen";
-            const scoreClass = isPlayed ? "sd-score-pill is-played" : "sd-score-pill is-pending";
+          .map((w) => renderWedstrijdRijHtml(w))
+          .join("");
+      }
 
-            const homeWon = isPlayed && w.goalsThuis > w.goalsUit;
-            const awayWon = isPlayed && w.goalsUit > w.goalsThuis;
+      function renderWedstrijdenTabOverzicht() {
+        const titelEl = document.querySelector("[data-wedstrijden-titel]");
+        const metaEl = document.querySelector("[data-wedstrijden-meta]");
+        const stripEl = document.querySelector("[data-wo-speeldag-strip]");
+        const groepenEl = document.querySelector("[data-wo-groepen]");
+        if (!titelEl || !metaEl || !stripEl || !groepenEl) return;
 
-            return `<div class="sd-match-row">
-              <span class="sd-team-home">${renderClubNaamHtml(w.thuis, homeWon ? "sd-winner" : "")}</span>
-              <span class="${scoreClass}">${escapeHtml(scoreLabel)}</span>
-              <span class="sd-team-away">${renderClubNaamHtml(w.uit, awayWon ? "sd-winner" : "")}</span>
-            </div>`;
+        titelEl.textContent = `Wedstrijden & Uitslagen — ${actieveWedstrijdenReeksLabel}`;
+
+        const totaalWedstrijden = actueleSpeeldagGroepen.reduce(
+          (sum, g) => sum + g.wedstrijden.length,
+          0
+        );
+        const totaalGespeeld = actueleSpeeldagGroepen.reduce(
+          (sum, g) => sum + g.wedstrijden.filter((w) => w.gespeeld).length,
+          0
+        );
+
+        if (totaalWedstrijden === 0) {
+          metaEl.textContent = "";
+          stripEl.innerHTML = "";
+          groepenEl.innerHTML = `<p class="empty-state">Nog geen wedstrijden beschikbaar voor deze reeks.</p>`;
+          return;
+        }
+
+        metaEl.textContent = `${totaalGespeeld}/${totaalWedstrijden} gespeeld • ${actueleSpeeldagGroepen.length} speeldagen`;
+
+        stripEl.innerHTML = actueleSpeeldagGroepen
+          .map(
+            (groep) => `<button
+              type="button"
+              class="sd-num-btn"
+              data-wo-jump="${groep.speeldag}"
+              title="Spring naar speeldag ${groep.speeldag}"
+            >${groep.speeldag}</button>`
+          )
+          .join("");
+
+        const zichtbareGroepen = actueleSpeeldagGroepen
+          .map((groep) => {
+            const gefilterd = groep.wedstrijden.filter((w) => {
+              if (actieveWedstrijdenFilter === "gespeeld") return w.gespeeld;
+              if (actieveWedstrijdenFilter === "nog") return !w.gespeeld;
+              return true;
+            });
+            return { ...groep, zichtbareWedstrijden: gefilterd };
+          })
+          .filter((g) => g.zichtbareWedstrijden.length > 0);
+
+        if (zichtbareGroepen.length === 0) {
+          groepenEl.innerHTML = `<p class="empty-state">Geen wedstrijden gevonden voor dit filter.</p>`;
+          return;
+        }
+
+        groepenEl.innerHTML = zichtbareGroepen
+          .map((groep) => {
+            const gespeeldInGroep = groep.wedstrijden.filter((w) => w.gespeeld).length;
+            const metaParts = [];
+            if (groep.datum) metaParts.push(groep.datum);
+            metaParts.push(`${gespeeldInGroep}/${groep.wedstrijden.length} gespeeld`);
+
+            return `<article class="wo-day-card" id="wo-sd-${groep.speeldag}">
+              <div class="wo-day-head">
+                <h3 class="wo-day-title">Speeldag ${groep.speeldag}</h3>
+                <span class="wo-day-meta">${escapeHtml(metaParts.join(" • "))}</span>
+              </div>
+              <div class="sd-matches-list">
+                ${groep.zichtbareWedstrijden.map((w) => renderWedstrijdRijHtml(w)).join("")}
+              </div>
+            </article>`;
           })
           .join("");
       }
 
-      function updateSpeeldagSectieClient(wedstrijdenVerrijkt) {
+      function updateSpeeldagSectieClient(wedstrijdenVerrijkt, reeksLabel = "") {
+        if (reeksLabel) actieveWedstrijdenReeksLabel = reeksLabel;
         const groepMap = new Map();
 
         for (const w of wedstrijdenVerrijkt || []) {
@@ -1420,6 +1606,7 @@ const kaartenPerPloegGroepen: {
 
         geselecteerdeSpeeldag = actueleSpeeldagNr;
         renderActieveSpeeldag();
+        renderWedstrijdenTabOverzicht();
       }
 
       document.addEventListener("click", (event) => {
@@ -1459,34 +1646,31 @@ const kaartenPerPloegGroepen: {
             geselecteerdeSpeeldag = actueleSpeeldagNr;
             renderActieveSpeeldag();
           }
-        }
-      });
-
-      function updateWedstrijdenOverzichtClient(wedstrijdenVerrijkt) {
-        const tbody = document.querySelector("[data-wedstrijden-body]");
-        if (!tbody) return;
-
-        if (!Array.isArray(wedstrijdenVerrijkt) || wedstrijdenVerrijkt.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="5" class="empty-state">Geen wedstrijden gevonden voor deze reeks.</td></tr>`;
           return;
         }
 
-        tbody.innerHTML = wedstrijdenVerrijkt
-          .map((w) => {
-            const uitslag =
-              w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
-                ? `${w.goalsThuis} - ${w.goalsUit}`
-                : "Nog te spelen";
-            return `<tr>
-              <td>${w.speeldag > 0 ? w.speeldag : "—"}</td>
-              <td>${escapeHtml(w.datum || "—")}</td>
-              <td><strong>${escapeHtml(w.thuis)}</strong></td>
-              <td><strong>${escapeHtml(uitslag)}</strong></td>
-              <td><strong>${escapeHtml(w.uit)}</strong></td>
-            </tr>`;
-          })
-          .join("");
-      }
+        const filterBtn = target.closest("[data-wo-filter]");
+        if (filterBtn) {
+          actieveWedstrijdenFilter = filterBtn.getAttribute("data-wo-filter") || "alle";
+          document.querySelectorAll("[data-wo-filter]").forEach((btn) => {
+            btn.classList.toggle(
+              "is-active",
+              btn.getAttribute("data-wo-filter") === actieveWedstrijdenFilter
+            );
+          });
+          renderWedstrijdenTabOverzicht();
+          return;
+        }
+
+        const jumpBtn = target.closest("[data-wo-jump]");
+        if (jumpBtn) {
+          const sdNr = jumpBtn.getAttribute("data-wo-jump");
+          const doelKaart = document.getElementById(`wo-sd-${sdNr}`);
+          if (doelKaart) {
+            doelKaart.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        }
+      });
 
       function updatePeriodesClient(ploegenRows, wedstrijdenVerrijkt) {
         const ploegenNamen = Array.from(
@@ -1705,8 +1889,7 @@ const kaartenPerPloegGroepen: {
           standenEmpty.hidden = ploegenRows.length > 0;
         }
 
-        updateSpeeldagSectieClient(wedstrijdenVerrijkt);
-        updateWedstrijdenOverzichtClient(wedstrijdenVerrijkt);
+        updateSpeeldagSectieClient(wedstrijdenVerrijkt, doelReeks);
 
         const actueleKaarten = filterRowsClient(kaartenRowsAll, doelReeks, "kaarten");
         rebuildPloegKaartenUI(ploegenRows, actueleKaarten);
@@ -1799,6 +1982,9 @@ const kaartenPerPloegGroepen: {
       function pasLabelsDirectToe(doelReeks) {
         const h1 = document.querySelector("[data-reeks-titel]");
         if (h1) h1.textContent = doelReeks;
+
+        const woTitel = document.querySelector("[data-wedstrijden-titel]");
+        if (woTitel) woTitel.textContent = `Wedstrijden & Uitslagen — ${doelReeks}`;
 
         const selectEl = document.getElementById("reeks-select");
         if (selectEl) {
