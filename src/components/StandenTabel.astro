@@ -1,24 +1,31 @@
 ---
 export interface PloegRij {
-  rang?: number;
+  rang: number;
   ploeg: string;
-  g: number | string;
-  w: number | string;
-  gl: number | string;
-  v: number | string;
-  dv: number | string;
-  dt: number | string;
-  ds: number | string;
-  punten: number | string;
+  g: number;
+  w: number;
+  gl: number;
+  v: number;
+  dv: number;
+  dt: number;
+  ds: number;
+  punten: number;
 }
 
-interface Props {
+export interface StandenVormItem {
+  resultaat: "W" | "G" | "V";
+  thuis: string;
+  uit: string;
+  uitslag: string;
+}
+
+export interface Props {
   reeks: string;
   standen: PloegRij[];
+  vormPerPloeg?: Record<string, StandenVormItem[]>;
 }
 
-const { reeks, standen } = Astro.props;
-const veiligeStanden = Array.isArray(standen) ? standen : [];
+const { reeks, standen, vormPerPloeg = {} } = Astro.props;
 
 function slugifyClub(naam: string): string {
   return String(naam || "")
@@ -28,44 +35,266 @@ function slugifyClub(naam: string): string {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 }
+
+function getVormVoorPloeg(ploegNaam: string): StandenVormItem[] {
+  const exact = vormPerPloeg[ploegNaam];
+  if (Array.isArray(exact)) return exact;
+  const slug = slugifyClub(ploegNaam);
+  if (slug && Array.isArray(vormPerPloeg[slug])) return vormPerPloeg[slug];
+  return [];
+}
 ---
 
-<section class="standen-card-box">
-  <div class="standen-card-head">
+<style is:global>
+  .standen-card {
+    background: var(--card, var(--bg-card));
+    border: 1px solid var(--border, #243044);
+    border-radius: var(--radius, 14px);
+    padding: 1rem 1.15rem;
+    margin-bottom: 1.35rem;
+  }
+
+  .standen-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.85rem;
+  }
+
+  .standen-header h2 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--text, #f8fafc);
+  }
+
+  .standen-meta {
+    font-size: 0.78rem;
+    color: var(--muted, var(--text-muted));
+  }
+
+  .standen-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  table.standen-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  table.standen-table thead th {
+    text-align: left;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted, var(--text-muted));
+    padding: 0.55rem 0.55rem;
+    border-bottom: 1px solid var(--border, #243044);
+    white-space: nowrap;
+  }
+
+  table.standen-table thead th.st-col-num,
+  table.standen-table tbody td.st-col-num {
+    text-align: center;
+  }
+
+  table.standen-table thead th.st-col-ptn,
+  table.standen-table tbody td.st-col-ptn {
+    text-align: right;
+  }
+
+  table.standen-table thead th.st-col-vorm,
+  table.standen-table tbody td.st-col-vorm {
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  table.standen-table tbody tr {
+    transition: background-color 0.14s ease;
+  }
+
+  table.standen-table tbody tr:hover {
+    background: rgba(255, 255, 255, 0.03);
+  }
+
+  table.standen-table tbody td {
+    padding: 0.62rem 0.55rem;
+    border-bottom: 1px solid rgba(36, 48, 68, 0.65);
+    color: var(--text, #f8fafc);
+    vertical-align: middle;
+  }
+
+  table.standen-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .st-rang-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.65rem;
+    height: 1.5rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--text, #f8fafc);
+  }
+
+  .st-rang-pill.is-top {
+    background: rgba(34, 197, 94, 0.22);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.45);
+  }
+
+  .st-club-link {
+    color: var(--text, #f8fafc);
+    text-decoration: none;
+    font-weight: 600;
+    border-bottom: 1px solid transparent;
+  }
+
+  .st-club-link:hover {
+    color: #4ade80;
+    border-bottom-color: rgba(74, 222, 128, 0.45);
+  }
+
+  .st-vorm-group {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.24rem;
+  }
+
+  .st-vorm-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.35rem;
+    height: 1.35rem;
+    border-radius: 5px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    line-height: 1;
+    cursor: help;
+  }
+
+  .st-vorm-W {
+    background: rgba(34, 197, 94, 0.2);
+    color: #4ade80;
+    border: 1px solid rgba(34, 197, 94, 0.45);
+  }
+
+  .st-vorm-G {
+    background: rgba(148, 163, 184, 0.2);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+  }
+
+  .st-vorm-V {
+    background: rgba(239, 68, 68, 0.18);
+    color: #fca5a5;
+    border: 1px solid rgba(248, 113, 113, 0.4);
+  }
+
+  .st-vorm-leeg {
+    color: var(--muted, var(--text-muted));
+    font-size: 0.78rem;
+  }
+
+  .st-pts-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.1rem;
+    padding: 0.22rem 0.5rem;
+    border-radius: 7px;
+    font-weight: 800;
+    font-size: 0.86rem;
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+  }
+
+  .standen-empty {
+    padding: 1.1rem 0.4rem;
+    text-align: center;
+    color: var(--muted, var(--text-muted));
+    font-size: 0.9rem;
+  }
+
+  @media (max-width: 640px) {
+    .standen-card {
+      padding: 0.85rem 0.75rem;
+      border-radius: 12px;
+    }
+
+    table.standen-table {
+      font-size: 0.8rem;
+    }
+
+    table.standen-table thead th,
+    table.standen-table tbody td {
+      padding: 0.5rem 0.35rem;
+    }
+
+    .st-vorm-badge {
+      width: 1.18rem;
+      height: 1.18rem;
+      font-size: 0.65rem;
+    }
+  }
+</style>
+
+<section class="standen-card" aria-label={`Standen ${reeks}`}>
+  <div class="standen-header">
     <h2 data-standen-titel>Standen — {reeks}</h2>
+    <span class="standen-meta">{standen.length} ploegen</span>
   </div>
 
-  {veiligeStanden.length > 0 ? (
+  {standen.length === 0 ? (
+    <div class="standen-empty">
+      Geen standen beschikbaar voor {reeks}.
+    </div>
+  ) : (
     <div class="standen-table-wrap">
-      <table class="standen-grid-table">
+      <table class="standen-table">
         <thead>
           <tr>
-            <th class="st-col-rang">Rang</th>
-            <th class="st-col-ploeg">Ploeg</th>
-            <th class="st-col-num">G</th>
-            <th class="st-col-num">W</th>
-            <th class="st-col-num">GL</th>
-            <th class="st-col-num">V</th>
-            <th class="st-col-num">DV</th>
-            <th class="st-col-num">DT</th>
-            <th class="st-col-num">DS</th>
-            <th class="st-col-ptn">Punten</th>
+            <th class="st-col-num">#</th>
+            <th>Ploeg</th>
+            <th class="st-col-num" title="Gespeeld">G</th>
+            <th class="st-col-num" title="Gewonnen">W</th>
+            <th class="st-col-num" title="Gelijk">GL</th>
+            <th class="st-col-num" title="Verloren">V</th>
+            <th class="st-col-num" title="Doelpunten voor">DV</th>
+            <th class="st-col-num" title="Doelpunten tegen">DT</th>
+            <th class="st-col-num" title="Doelsaldo">DS</th>
+            <th class="st-col-vorm" title="Laatste 5 wedstrijden (meest recente rechts)">Vorm</th>
+            <th class="st-col-ptn" title="Punten">Ptn</th>
           </tr>
         </thead>
         <tbody data-standen-body>
-          {veiligeStanden.map((rij, index) => {
-            const rang = rij.rang ?? index + 1;
-            const slug = slugifyClub(rij.ploeg);
+          {standen.map((rij) => {
+            const clubSlug = slugifyClub(rij.ploeg);
+            const vormItems = getVormVoorPloeg(rij.ploeg);
             return (
               <tr>
-                <td class="st-col-rang">
-                  <span class:list={["st-rang-pill", { "is-top": rang === 1 }]}>
-                    {rang}
+                <td class="st-col-num">
+                  <span class={rij.rang === 1 ? "st-rang-pill is-top" : "st-rang-pill"}>
+                    {rij.rang}
                   </span>
                 </td>
-                <td class="st-col-ploeg">
-                  {slug ? (
-                    <a href={`/clubs/${encodeURIComponent(slug)}`} class="st-club-link">
+                <td>
+                  {clubSlug ? (
+                    <a href={`/clubs/${encodeURIComponent(clubSlug)}`} class="st-club-link">
                       {rij.ploeg}
                     </a>
                   ) : (
@@ -79,6 +308,22 @@ function slugifyClub(naam: string): string {
                 <td class="st-col-num">{rij.dv}</td>
                 <td class="st-col-num">{rij.dt}</td>
                 <td class="st-col-num">{rij.ds}</td>
+                <td class="st-col-vorm" data-vorm-ploeg={clubSlug}>
+                  {vormItems.length > 0 ? (
+                    <span class="st-vorm-group">
+                      {vormItems.map((item) => (
+                        <span
+                          class={`st-vorm-badge st-vorm-${item.resultaat}`}
+                          title={`${item.thuis} - ${item.uit} (${item.uitslag})`}
+                        >
+                          {item.resultaat}
+                        </span>
+                      ))}
+                    </span>
+                  ) : (
+                    <span class="st-vorm-leeg">—</span>
+                  )}
+                </td>
                 <td class="st-col-ptn">
                   <span class="st-pts-badge">{rij.punten}</span>
                 </td>
@@ -88,147 +333,5 @@ function slugifyClub(naam: string): string {
         </tbody>
       </table>
     </div>
-  ) : (
-    <p class="standen-empty-msg" data-standen-empty>
-      Nog geen standen beschikbaar voor deze reeks.
-    </p>
   )}
 </section>
-
-<style is:global>
-  .standen-card-box {
-    background: var(--card, #111827);
-    border: 1px solid var(--border, #243044);
-    border-radius: 12px;
-    overflow: hidden;
-    margin-bottom: 1.35rem;
-  }
-
-  .standen-card-head {
-    background: var(--card-header, #172033);
-    border-bottom: 1px solid var(--border, #243044);
-    padding: 0.85rem 1.1rem;
-  }
-
-  .standen-card-head h2 {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 700;
-    color: var(--text, #f8fafc);
-  }
-
-  .standen-table-wrap {
-    width: 100%;
-    overflow-x: auto;
-  }
-
-  .standen-grid-table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: 0.9rem;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .standen-grid-table thead th {
-    background: rgba(15, 23, 42, 0.65);
-    color: var(--muted, #94a3b8);
-    font-weight: 700;
-    font-size: 0.76rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 0.7rem 0.75rem;
-    border-bottom: 1px solid var(--border, #243044);
-    white-space: nowrap;
-    vertical-align: middle;
-  }
-
-  .standen-grid-table tbody td {
-    padding: 0.68rem 0.75rem;
-    border-bottom: 1px solid rgba(36, 48, 68, 0.75);
-    white-space: nowrap;
-    color: var(--text, #f8fafc);
-    vertical-align: middle;
-  }
-
-  .standen-grid-table tbody tr:last-child td {
-    border-bottom: none;
-  }
-
-  .standen-grid-table tbody tr:hover {
-    background: var(--row-hover, rgba(34, 197, 94, 0.06));
-  }
-
-  .st-col-rang {
-    width: 4.5rem;
-    text-align: center;
-  }
-
-  .st-col-ploeg {
-    width: auto;
-    min-width: 13rem;
-    text-align: left;
-    font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .st-col-num {
-    width: 3.6rem;
-    text-align: center;
-  }
-
-  .st-col-ptn {
-    width: 5.2rem;
-    text-align: center;
-  }
-
-  .st-club-link {
-    color: inherit;
-    text-decoration: none;
-    font-weight: 600;
-  }
-
-  .st-club-link:hover {
-    color: #4ade80;
-    text-decoration: underline;
-  }
-
-  .st-rang-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 1.65rem;
-    height: 1.65rem;
-    padding: 0 0.35rem;
-    border-radius: 6px;
-    background: rgba(148, 163, 184, 0.12);
-    color: var(--text, #f8fafc);
-    font-weight: 700;
-    font-size: 0.82rem;
-  }
-
-  .st-rang-pill.is-top {
-    background: var(--accent-soft, rgba(34, 197, 94, 0.14));
-    color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.35);
-  }
-
-  .st-pts-badge {
-    display: inline-block;
-    min-width: 2.1rem;
-    text-align: center;
-    padding: 0.2rem 0.5rem;
-    border-radius: 6px;
-    background: var(--accent-soft, rgba(34, 197, 94, 0.14));
-    color: #4ade80;
-    font-weight: 800;
-  }
-
-  .standen-empty-msg {
-    color: var(--muted, #94a3b8);
-    font-size: 0.9rem;
-    margin: 0;
-    padding: 1.1rem;
-  }
-</style>
