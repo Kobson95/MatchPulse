@@ -43,11 +43,22 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
   if (slug && Array.isArray(vormPerPloeg[slug])) return vormPerPloeg[slug];
   return [];
 }
+
+function getRangZoneClass(rang: number, totaal: number): string {
+  if (rang === 1) return "is-leader";
+  if (rang >= 2 && rang <= 4) return "is-top-zone";
+  if (totaal >= 14 && rang >= totaal - 1) return "is-relegation-zone";
+  if (totaal >= 12 && rang === totaal - 2) return "is-playout-zone";
+  return "";
+}
 ---
 
 <div class="st-card">
   <div class="st-head">
-    <h2 data-standen-titel>Standen — {reeks}</h2>
+    <div class="st-title-wrap">
+      <span class="st-accent-bar" aria-hidden="true"></span>
+      <h2 data-standen-titel>Standen — {reeks}</h2>
+    </div>
     <span class="st-count" data-standen-count>{standen.length} ploegen</span>
   </div>
 
@@ -56,45 +67,49 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
       <thead>
         <tr>
           <th class="st-col-num">#</th>
-          <th>Ploeg</th>
-          <th class="st-col-num">G</th>
-          <th class="st-col-num">W</th>
-          <th class="st-col-num">GL</th>
-          <th class="st-col-num">V</th>
-          <th class="st-col-num">DV</th>
-          <th class="st-col-num">DT</th>
-          <th class="st-col-num">DS</th>
+          <th class="st-col-team">Ploeg</th>
+          <th class="st-col-num" title="Gespeeld">G</th>
+          <th class="st-col-num" title="Gewonnen">W</th>
+          <th class="st-col-num" title="Gelijk">GL</th>
+          <th class="st-col-num" title="Verloren">V</th>
+          <th class="st-col-num" title="Doelpunten voor">DV</th>
+          <th class="st-col-num" title="Doelpunten tegen">DT</th>
+          <th class="st-col-num" title="Doelsaldo">DS</th>
           <th class="st-col-vorm">Vorm</th>
-          <th class="st-col-ptn">Ptn</th>
+          <th class="st-col-ptn" title="Punten">Ptn</th>
         </tr>
       </thead>
       <tbody data-standen-body>
         {standen.map((rij) => {
           const slug = slugifyPloeg(rij.ploeg);
           const vorm = getVormVoorPloeg(rij.ploeg);
+          const zoneClass = getRangZoneClass(rij.rang, standen.length);
+          const dsFormatted = rij.ds > 0 ? `+${rij.ds}` : String(rij.ds);
           return (
-            <tr>
+            <tr class={zoneClass}>
               <td class="st-col-num">
                 <span class={rij.rang === 1 ? "st-rang-pill is-top" : "st-rang-pill"}>
                   {rij.rang}
                 </span>
               </td>
-              <td>
+              <td class="st-col-team">
                 {slug ? (
                   <a href={`/clubs/${encodeURIComponent(slug)}`} class="st-club-link">
                     {rij.ploeg}
                   </a>
                 ) : (
-                  rij.ploeg
+                  <span class="st-club-naam">{rij.ploeg}</span>
                 )}
               </td>
               <td class="st-col-num">{rij.g}</td>
-              <td class="st-col-num">{rij.w}</td>
-              <td class="st-col-num">{rij.gl}</td>
-              <td class="st-col-num">{rij.v}</td>
+              <td class="st-col-num st-col-w">{rij.w}</td>
+              <td class="st-col-num st-col-gl">{rij.gl}</td>
+              <td class="st-col-num st-col-v">{rij.v}</td>
               <td class="st-col-num">{rij.dv}</td>
               <td class="st-col-num">{rij.dt}</td>
-              <td class="st-col-num">{rij.ds}</td>
+              <td class={`st-col-num st-col-ds ${rij.ds > 0 ? "is-pos" : rij.ds < 0 ? "is-neg" : ""}`}>
+                {dsFormatted}
+              </td>
               <td class="st-col-vorm" data-vorm-ploeg={slug}>
                 {vorm.length > 0 ? (
                   <span class="st-vorm-group">
@@ -121,6 +136,21 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
     </table>
   </div>
 
+  <div class="st-legend" aria-label="Legenda rangschikking">
+    <span class="st-legend-item">
+      <span class="st-legend-dot is-leader"></span>
+      Kampioen / Koppositie
+    </span>
+    <span class="st-legend-item">
+      <span class="st-legend-dot is-top"></span>
+      Subtop / Eindronde
+    </span>
+    <span class="st-legend-item">
+      <span class="st-legend-dot is-relegation"></span>
+      Degradatiezone
+    </span>
+  </div>
+
   <p class="st-empty" data-standen-empty hidden={standen.length > 0}>
     Geen standen beschikbaar voor <span data-standen-empty-reeks>{reeks}</span>.
   </p>
@@ -128,11 +158,15 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
 
 <style>
   .st-card {
-    background: var(--card, var(--bg-card));
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 1rem 1.15rem;
-    margin-bottom: 1.35rem;
+    position: relative;
+    background: linear-gradient(180deg, rgba(17, 26, 46, 0.96), rgba(11, 18, 33, 0.98));
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 18px;
+    padding: 1.15rem 1.3rem 1rem;
+    margin-bottom: 1.4rem;
+    box-shadow:
+      0 18px 40px -20px rgba(0, 0, 0, 0.65),
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
   }
 
   .st-head {
@@ -140,137 +174,310 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
-    margin-bottom: 0.75rem;
+    padding-bottom: 0.85rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    flex-wrap: wrap;
+  }
+
+  .st-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .st-accent-bar {
+    width: 4px;
+    height: 1.15rem;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #4ade80, #16a34a);
+    box-shadow: 0 0 12px rgba(34, 197, 94, 0.45);
   }
 
   .st-head h2 {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1.08rem;
+    font-weight: 750;
+    letter-spacing: -0.015em;
+    color: var(--text, #f8fafc);
   }
 
   .st-count {
-    color: var(--text-muted);
-    font-size: 0.82rem;
-    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    color: var(--text-muted, #94a3b8);
+    font-size: 0.78rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
   }
 
   .st-table-wrap {
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
 
   .st-table {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 0.86rem;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.87rem;
     font-variant-numeric: tabular-nums;
   }
 
-  .st-table th,
-  .st-table td {
-    padding: 0.56rem 0.6rem;
-    border-bottom: 1px solid var(--border);
+  :global(.st-table thead th) {
+    padding: 0.68rem 0.62rem;
+    color: #94a3b8;
+    font-size: 0.72rem;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    text-align: left;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+    white-space: nowrap;
+  }
+
+  :global(.st-table tbody tr) {
+    transition: background-color 0.14s ease, transform 0.14s ease;
+  }
+
+  :global(.st-table tbody tr:hover) {
+    background: rgba(255, 255, 255, 0.035);
+  }
+
+  :global(.st-table tbody tr.is-leader) {
+    background: linear-gradient(90deg, rgba(34, 197, 94, 0.11), rgba(34, 197, 94, 0.02) 55%, transparent);
+  }
+
+  :global(.st-table tbody tr.is-leader:hover) {
+    background: linear-gradient(90deg, rgba(34, 197, 94, 0.16), rgba(34, 197, 94, 0.04) 55%, rgba(255, 255, 255, 0.02));
+  }
+
+  :global(.st-table tbody tr.is-top-zone) {
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.06), transparent 45%);
+  }
+
+  :global(.st-table tbody tr.is-relegation-zone) {
+    background: linear-gradient(90deg, rgba(248, 113, 113, 0.08), transparent 45%);
+  }
+
+  :global(.st-table tbody td) {
+    padding: 0.62rem 0.62rem;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.09);
     text-align: left;
     vertical-align: middle;
+    color: #e2e8f0;
   }
 
-  .st-table th {
-    color: var(--text-muted);
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-
-  .st-table tr:last-child td {
+  :global(.st-table tbody tr:last-child td) {
     border-bottom: none;
   }
 
-  .st-col-num,
-  .st-col-ptn {
+  :global(.st-table th.st-col-num),
+  :global(.st-table td.st-col-num),
+  :global(.st-table th.st-col-ptn),
+  :global(.st-table td.st-col-ptn) {
     text-align: center;
     white-space: nowrap;
   }
 
-  .st-rang-pill {
+  :global(.st-table th.st-col-vorm),
+  :global(.st-table td.st-col-vorm) {
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  :global(.st-col-team) {
+    min-width: 175px;
+  }
+
+  :global(.st-rang-pill) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 1.65rem;
     height: 1.65rem;
-    border-radius: 999px;
+    border-radius: 8px;
     font-size: 0.78rem;
-    font-weight: 700;
-    background: rgba(255, 255, 255, 0.06);
+    font-weight: 750;
+    background: rgba(148, 163, 184, 0.1);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.14);
   }
 
-  .st-rang-pill.is-top {
-    background: var(--accent);
+  :global(.st-rang-pill.is-top) {
+    background: linear-gradient(135deg, #22c55e, #16a34a);
     color: #052e16;
+    border-color: rgba(134, 239, 172, 0.5);
+    box-shadow: 0 4px 12px rgba(34, 197, 94, 0.35);
   }
 
-  .st-club-link {
+  :global(.st-table tbody tr.is-top-zone .st-rang-pill) {
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #bae6fd;
+  }
+
+  :global(.st-table tbody tr.is-relegation-zone .st-rang-pill) {
+    border-color: rgba(248, 113, 113, 0.35);
+    color: #fecaca;
+  }
+
+  :global(.st-club-link),
+  :global(.st-club-naam) {
     text-decoration: none;
+    font-weight: 650;
+    color: #f1f5f9;
+    transition: color 0.14s ease;
+  }
+
+  :global(.st-club-link:hover) {
+    color: #4ade80;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  :global(.st-col-w) {
+    color: #cbd5e1;
+  }
+
+  :global(.st-col-gl),
+  :global(.st-col-v) {
+    color: #94a3b8;
+  }
+
+  :global(.st-col-ds.is-pos) {
+    color: #4ade80;
     font-weight: 600;
   }
 
-  .st-club-link:hover {
-    text-decoration: underline;
-    color: #4ade80;
+  :global(.st-col-ds.is-neg) {
+    color: #fca5a5;
+    font-weight: 600;
   }
 
-  .st-pts-badge {
-    display: inline-block;
-    min-width: 2rem;
-    padding: 0.2rem 0.5rem;
-    border-radius: 8px;
+  :global(.st-pts-badge) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.2rem;
+    padding: 0.24rem 0.58rem;
+    border-radius: 9px;
+    font-size: 0.85rem;
     font-weight: 800;
-    background: var(--accent-soft);
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(34, 197, 94, 0.32);
     color: #4ade80;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  :global(.st-table tbody tr.is-leader .st-pts-badge) {
+    background: rgba(34, 197, 94, 0.24);
+    border-color: rgba(74, 222, 128, 0.55);
+    color: #86efac;
   }
 
   :global(.st-vorm-group) {
     display: inline-flex;
     align-items: center;
-    gap: 0.24rem;
+    gap: 0.25rem;
   }
 
   :global(.st-vorm-badge) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.35rem;
-    height: 1.35rem;
+    width: 1.42rem;
+    height: 1.42rem;
     border-radius: 6px;
     font-size: 0.72rem;
     font-weight: 800;
+    letter-spacing: 0.01em;
+    transition: transform 0.12s ease;
+  }
+
+  :global(.st-vorm-badge:hover) {
+    transform: translateY(-1px);
   }
 
   :global(.st-vorm-W) {
-    background: rgba(34, 197, 94, 0.2);
+    background: rgba(34, 197, 94, 0.18);
     color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.45);
+    border: 1px solid rgba(34, 197, 94, 0.42);
   }
 
   :global(.st-vorm-G) {
-    background: rgba(148, 163, 184, 0.18);
+    background: rgba(148, 163, 184, 0.16);
     color: #cbd5e1;
-    border: 1px solid rgba(148, 163, 184, 0.35);
+    border: 1px solid rgba(148, 163, 184, 0.32);
   }
 
   :global(.st-vorm-V) {
-    background: rgba(239, 68, 68, 0.2);
+    background: rgba(239, 68, 68, 0.18);
     color: #f87171;
-    border: 1px solid rgba(239, 68, 68, 0.45);
+    border: 1px solid rgba(239, 68, 68, 0.42);
   }
 
   :global(.st-vorm-leeg) {
-    color: var(--text-muted);
+    color: var(--text-muted, #94a3b8);
     font-size: 0.8rem;
+  }
+
+  .st-legend {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    flex-wrap: wrap;
+    margin-top: 0.8rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid rgba(148, 163, 184, 0.09);
+    font-size: 0.76rem;
+    color: var(--text-muted, #94a3b8);
+  }
+
+  .st-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .st-legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+  }
+
+  .st-legend-dot.is-leader {
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.6);
+  }
+
+  .st-legend-dot.is-top {
+    background: #38bdf8;
+  }
+
+  .st-legend-dot.is-relegation {
+    background: #f87171;
   }
 
   .st-empty {
     margin: 0.75rem 0 0;
     text-align: center;
-    color: var(--text-muted);
+    color: var(--text-muted, #94a3b8);
     font-size: 0.88rem;
+  }
+
+  @media (max-width: 640px) {
+    .st-card {
+      padding: 0.95rem 0.85rem;
+      border-radius: 15px;
+    }
+
+    :global(.st-table thead th),
+    :global(.st-table tbody td) {
+      padding: 0.54rem 0.45rem;
+    }
   }
 </style>
