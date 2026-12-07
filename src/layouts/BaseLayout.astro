@@ -191,6 +191,10 @@ const alleReeksenLijst = Array.from(
         box-sizing: border-box;
       }
 
+      html {
+        color-scheme: dark;
+      }
+
       html,
       body {
         margin: 0;
@@ -209,6 +213,26 @@ const alleReeksenLijst = Array.from(
 
       a:hover {
         text-decoration: none;
+      }
+
+      select,
+      .header-reeks-select {
+        background-color: #172033;
+        color: var(--text, #f8fafc);
+        border: 1px solid #243044;
+        color-scheme: dark;
+      }
+
+      select option,
+      .header-reeks-select option {
+        background-color: #0f172a;
+        color: #f8fafc;
+      }
+
+      select option:checked,
+      .header-reeks-select option:checked {
+        background-color: #16a34a;
+        color: #ffffff;
       }
 
       .container {
