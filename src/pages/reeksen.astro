@@ -15,15 +15,9 @@ import {
   STANDAARD_REEKS,
   SHEET_URLS,
   loadVoetbalscoresData,
-  pickField,
-  toNumber,
   type VerrijkteWedstrijd,
 } from "../lib/sheets";
 import type { PeriodeKlassement } from "../lib/stats";
-
-function normalizeTeamName(naam: string): string {
-  return String(naam || "").replace(/\s+/g, " ").trim();
-}
 
 function bouwPeriodesLeeg(): PeriodeKlassement[] {
   return [
@@ -107,6 +101,12 @@ const kaartenPerPloegGroepen: {
   initialReeks={startReeksLabel}
 >
   <style is:global slot="head">
+    .reeksen-header {
+      padding-top: 1.5rem;
+      padding-bottom: 0.85rem;
+      scroll-margin-top: 88px;
+    }
+
     .reeksen-loading-banner {
       display: none;
       align-items: center;
@@ -114,9 +114,9 @@ const kaartenPerPloegGroepen: {
       padding: 0.75rem 1rem;
       margin-bottom: 1rem;
       border-radius: 12px;
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
+      background: var(--bg-card, #111827);
+      border: 1px solid var(--border, #1e293b);
+      color: var(--text-muted, #94a3b8);
       font-size: 0.88rem;
       font-weight: 600;
     }
@@ -134,13 +134,9 @@ const kaartenPerPloegGroepen: {
       transition: opacity 0.14s ease;
     }
 
-    .reeksen-header {
-      padding: 1.4rem 0 0.85rem;
-    }
-
     .reeksen-banner {
       background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
-      border: 1px solid var(--border);
+      border: 1px solid var(--border, #1e293b);
       border-radius: 18px;
       padding: 1.3rem 1.45rem;
       display: flex;
@@ -155,7 +151,7 @@ const kaartenPerPloegGroepen: {
       font-size: 0.75rem;
       font-weight: 700;
       color: #86efac;
-      background: var(--accent-soft);
+      background: var(--accent-soft, rgba(34, 197, 94, 0.14));
       padding: 0.22rem 0.66rem;
       border-radius: 999px;
       margin-bottom: 0.45rem;
@@ -165,12 +161,13 @@ const kaartenPerPloegGroepen: {
       font-size: clamp(1.45rem, 3.6vw, 2rem);
       line-height: 1.15;
       letter-spacing: -0.02em;
-      margin-bottom: 0.25rem;
+      margin: 0 0 0.25rem;
     }
 
     .reeksen-sub {
-      color: var(--text-muted);
+      color: var(--text-muted, #94a3b8);
       font-size: 0.88rem;
+      margin: 0;
     }
 
     .reeksen-tabs {
@@ -184,9 +181,9 @@ const kaartenPerPloegGroepen: {
     .tab-btn {
       padding: 0.48rem 0.9rem;
       border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text-muted);
+      border: 1px solid var(--border, #1e293b);
+      background: var(--bg-card, #111827);
+      color: var(--text-muted, #94a3b8);
       font-size: 0.85rem;
       font-weight: 700;
       cursor: pointer;
@@ -195,12 +192,12 @@ const kaartenPerPloegGroepen: {
     }
 
     .tab-btn:hover {
-      color: var(--text);
+      color: var(--text, #f8fafc);
       border-color: rgba(34, 197, 94, 0.45);
     }
 
     .tab-btn.active {
-      background: var(--accent);
+      background: var(--accent, #22c55e);
       color: #052e16;
       border-color: transparent;
     }
@@ -228,9 +225,9 @@ const kaartenPerPloegGroepen: {
     }
 
     .extra-card {
-      background: var(--card, var(--bg-card));
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
+      background: var(--card, var(--bg-card, #111827));
+      border: 1px solid var(--border, #1e293b);
+      border-radius: var(--radius, 14px);
       padding: 1rem 1.15rem;
       margin-bottom: 1.35rem;
     }
@@ -253,7 +250,7 @@ const kaartenPerPloegGroepen: {
       align-items: center;
       gap: 0.45rem;
       font-size: 0.84rem;
-      color: var(--text-muted);
+      color: var(--text-muted, #94a3b8);
     }
 
     .ploeg-filter-select {
@@ -351,7 +348,7 @@ const kaartenPerPloegGroepen: {
     }
 
     .datum-neutraal {
-      color: var(--text-muted);
+      color: var(--text-muted, #94a3b8);
       font-size: 0.84rem;
       font-weight: 500;
       white-space: nowrap;
@@ -386,13 +383,13 @@ const kaartenPerPloegGroepen: {
     .extra-table th,
     .extra-table td {
       padding: 0.58rem 0.65rem;
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--border, #1e293b);
       text-align: left;
       vertical-align: middle;
     }
 
     .extra-table th {
-      color: var(--text-muted);
+      color: var(--text-muted, #94a3b8);
       font-size: 0.75rem;
       text-transform: uppercase;
       letter-spacing: 0.03em;
@@ -403,7 +400,7 @@ const kaartenPerPloegGroepen: {
     }
 
     .empty-state {
-      color: var(--text-muted);
+      color: var(--text-muted, #94a3b8);
       font-size: 0.88rem;
       padding: 0.5rem 0;
       margin: 0;
@@ -578,8 +575,6 @@ const kaartenPerPloegGroepen: {
         const b = slugifyClient(doelReeks);
         if (!a || !b) return false;
         if (a === b) return true;
-        // Sta ook match toe tussen bijv. "1e-provinciale" en "1e-provinciale-antwerpen"
-        // of "2e-provinciale-b" en "2e-provinciale-b-antwerpen"
         const partsA = a.split("-");
         const partsB = b.split("-");
         if (partsA.length >= 2 && partsB.length >= 2) {
