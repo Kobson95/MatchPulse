@@ -23,7 +23,7 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
 
 <section class="card">
   <div class="card-header">
-    <h2>Standen — {reeks}</h2>
+    <h2 data-standen-titel>Standen — {reeks}</h2>
   </div>
 
   {veiligeStanden.length > 0 ? (
@@ -32,7 +32,7 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
         <thead>
           <tr>
             <th class="col-center">Rang</th>
-            <th>Ploeg</th>
+            <th class="col-team">Ploeg</th>
             <th class="col-center">G</th>
             <th class="col-center">W</th>
             <th class="col-center">GL</th>
@@ -43,7 +43,7 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
             <th class="col-right">Punten</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody data-standen-body>
           {veiligeStanden.map((rij, index) => {
             const rang = rij.rang ?? index + 1;
             return (
@@ -71,7 +71,7 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
       </table>
     </div>
   ) : (
-    <p class="empty">Nog geen standen beschikbaar voor deze reeks.</p>
+    <p class="empty" data-standen-empty>Nog geen standen beschikbaar voor deze reeks.</p>
   )}
 </section>
 
@@ -116,10 +116,11 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
     font-size: 0.76rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 0.7rem 0.85rem;
+    padding: 0.72rem 0.85rem;
     border-bottom: 1px solid var(--border, #243044);
     white-space: nowrap;
     text-align: left;
+    vertical-align: middle;
   }
 
   .standen-table thead th.col-center {
@@ -131,10 +132,11 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
   }
 
   .standen-table tbody td {
-    padding: 0.68rem 0.85rem;
+    padding: 0.72rem 0.85rem;
     border-bottom: 1px solid rgba(36, 48, 68, 0.75);
     white-space: nowrap;
     color: var(--text, #f8fafc);
+    vertical-align: middle;
   }
 
   .standen-table tbody tr:last-child td {
@@ -156,6 +158,7 @@ const veiligeStanden = Array.isArray(standen) ? standen : [];
   .col-team {
     font-weight: 600;
     min-width: 180px;
+    text-align: left;
   }
 
   .rang-pill {
