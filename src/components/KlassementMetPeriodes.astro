@@ -8,6 +8,15 @@ interface Props {
 
 const { periodes, reeksNaam } = Astro.props;
 const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
+
+function slugifyClub(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 ---
 
 <div class="klassement-switcher" data-klassement-root>
@@ -31,6 +40,7 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
           role="tab"
           aria-selected="false"
           data-periode-target={`periode-${p.periode}`}
+          data-periode-tab={p.periode}
         >
           <span>{p.titel}</span>
           {toonBekertje && (
@@ -43,12 +53,12 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
     })}
   </div>
 
-  <!-- 1. STANDAARD: ALGEMEEN KLASSEMENT (zichtbaar bij openen) -->
+  <!-- 1. STANDAARD: ALGEMEEN KLASSEMENT -->
   <div class="periode-panel is-active" data-periode-panel="algemeen">
     <slot />
   </div>
 
-  <!-- 2. PERIODE 1, 2 & 3 (zichtbaar na klikken op een knop) -->
+  <!-- 2. PERIODE 1, 2 & 3 -->
   {veiligePeriodes.map((p) => {
     const rijen = Array.isArray(p.klassement) ? p.klassement : [];
     const heeftMatchen = rijen.some((r) => r.gespeeld > 0);
@@ -60,29 +70,34 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
       <div
         class="periode-panel"
         data-periode-panel={`periode-${p.periode}`}
+        data-periode-index={p.periode}
         hidden
       >
         <article class="periode-card">
           <header class="periode-card-head">
             <div>
               <h3>{p.titel} — <span data-periode-reeks>{reeksNaam}</span></h3>
-              <span class="periode-range">{p.rangeLabel}</span>
+              <span class="periode-range" data-periode-range>{p.rangeLabel}</span>
             </div>
 
-            {winnaarNaam ? (
-              <span class="periode-badge-winnaar">
-                🏆 Periodetitel: {winnaarNaam}
-              </span>
-            ) : (
-              <span class="periode-badge-pending">Nog bezig</span>
-            )}
+            <span data-periode-status>
+              {winnaarNaam ? (
+                <span class="periode-badge-winnaar">
+                  🏆 Periodetitel: {winnaarNaam}
+                </span>
+              ) : (
+                <span class="periode-badge-pending">Nog bezig</span>
+              )}
+            </span>
           </header>
 
-          {doorschuifNaam && (
-            <div class="periode-doorschuif">
-              🎟️ Eindrondeticket schuift door naar <strong>{doorschuifNaam}</strong>
-            </div>
-          )}
+          <div data-periode-doorschuif-wrap>
+            {doorschuifNaam && (
+              <div class="periode-doorschuif">
+                🎟️ Eindrondeticket schuift door naar <strong>{doorschuifNaam}</strong>
+              </div>
+            )}
+          </div>
 
           {heeftMatchen ? (
             <div class="periode-table-wrap">
@@ -99,13 +114,14 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
                     <th class="col-num">Ptn</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody data-periode-tbody={p.periode}>
                   {rijen.map((rij, idx) => {
                     const rang = idx + 1;
                     const isWinnaar = Boolean(winnaarNaam && winnaarNaam === rij.ploeg);
                     const isTicketOntvanger = Boolean(
                       doorschuifNaam && doorschuifNaam === rij.ploeg
                     );
+                    const slug = slugifyClub(rij.ploeg);
 
                     return (
                       <tr class={isWinnaar ? "row-periode-winnaar" : ""}>
@@ -115,7 +131,13 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
                           </span>
                         </td>
                         <td class="col-team">
-                          <span>{rij.ploeg}</span>
+                          {slug ? (
+                            <a href={`/clubs/${encodeURIComponent(slug)}`} class="periode-club-link">
+                              {rij.ploeg}
+                            </a>
+                          ) : (
+                            <span>{rij.ploeg}</span>
+                          )}
                           {isWinnaar && (
                             <span class="mini-tag mini-winnaar" title="Periodewinnaar">
                               🏆 Periode
@@ -142,7 +164,7 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
               </table>
             </div>
           ) : (
-            <p class="periode-empty">
+            <p class="periode-empty" data-periode-empty={p.periode}>
               Nog geen gespeelde wedstrijden in deze periode.
             </p>
           )}
@@ -341,6 +363,17 @@ const veiligePeriodes = Array.isArray(periodes) ? periodes : [];
     gap: 0.4rem;
     flex-wrap: wrap;
     font-weight: 600;
+  }
+
+  .periode-club-link {
+    color: inherit;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .periode-club-link:hover {
+    color: #4ade80;
+    text-decoration: underline;
   }
 
   .mini-tag {
