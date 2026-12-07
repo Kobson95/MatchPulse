@@ -7,12 +7,17 @@ import {
   toNumber,
   toPloegCoords,
   verrijkWedstrijdenMetSpeeldag,
+  type VerrijkteWedstrijd,
 } from "../../lib/sheets";
-import {
-  berekenVormReeks,
-  vindVorigeEnVolgendeWedstrijd,
-  type VormItem,
-} from "../../lib/stats";
+
+type VormResultaat = "W" | "G" | "V";
+
+interface VormItem {
+  resultaat: VormResultaat;
+  thuis: string;
+  uit: string;
+  uitslag: string;
+}
 
 function slugifyClub(naam: string): string {
   return String(naam || "")
@@ -34,6 +39,65 @@ function slugifyReeks(naam: string): string {
 function maakGoogleMapsRouteUrl(adres: string, naam: string): string {
   const bestemming = adres.trim() ? `${naam} ${adres}`.trim() : naam.trim();
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(bestemming)}`;
+}
+
+function berekenVormReeksLokaal(
+  wedstrijden: VerrijkteWedstrijd[],
+  teamNaam: string,
+  limiet = 5
+): VormItem[] {
+  const doelSlug = slugifyClub(teamNaam);
+  if (!doelSlug) return [];
+
+  const gespeeld = wedstrijden.filter(
+    (w) => w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
+  );
+
+  const items: VormItem[] = [];
+  for (const w of gespeeld) {
+    const isThuis = slugifyClub(w.thuis) === doelSlug;
+    const isUit = slugifyClub(w.uit) === doelSlug;
+    if (!isThuis && !isUit) continue;
+
+    const gt = w.goalsThuis as number;
+    const gu = w.goalsUit as number;
+    const eigen = isThuis ? gt : gu;
+    const tegen = isThuis ? gu : gt;
+
+    let resultaat: VormResultaat = "G";
+    if (eigen > tegen) resultaat = "W";
+    else if (eigen < tegen) resultaat = "V";
+
+    items.push({
+      resultaat,
+      thuis: w.thuis,
+      uit: w.uit,
+      uitslag: `${gt} - ${gu}`,
+    });
+  }
+
+  return items.slice(-limiet);
+}
+
+function vindVorigeEnVolgendeLokaal(
+  wedstrijden: VerrijkteWedstrijd[],
+  teamNaam: string
+): {
+  vorige: VerrijkteWedstrijd | null;
+  volgende: VerrijkteWedstrijd | null;
+} {
+  const doelSlug = slugifyClub(teamNaam);
+  const vanClub = wedstrijden.filter(
+    (w) => slugifyClub(w.thuis) === doelSlug || slugifyClub(w.uit) === doelSlug
+  );
+
+  const gespeeld = vanClub.filter((w) => w.gespeeld);
+  const nogTeSpelen = vanClub.filter((w) => !w.gespeeld);
+
+  return {
+    vorige: gespeeld.length > 0 ? gespeeld[gespeeld.length - 1] : null,
+    volgende: nogTeSpelen.length > 0 ? nogTeSpelen[0] : null,
+  };
 }
 
 const rawSlug = String(Astro.params.slug || "").trim();
@@ -58,8 +122,8 @@ let doelsaldo: string | number = "—";
 let puntenAantal: string | number = "—";
 
 let vormReeks: VormItem[] = [];
-let vorigeWedstrijd = null;
-let volgendeWedstrijd = null;
+let vorigeWedstrijd: VerrijkteWedstrijd | null = null;
+let volgendeWedstrijd: VerrijkteWedstrijd | null = null;
 let clubWedstrijden: {
   datum: string;
   speeldag: number;
@@ -176,8 +240,8 @@ try {
       slugifyClub(w.thuis) === targetSlug || slugifyClub(w.uit) === targetSlug
   );
 
-  vormReeks = berekenVormReeks(verrijkt, clubNaam, 5);
-  const nabije = vindVorigeEnVolgendeWedstrijd(verrijkt, clubNaam);
+  vormReeks = berekenVormReeksLokaal(verrijkt, clubNaam, 5);
+  const nabije = vindVorigeEnVolgendeLokaal(verrijkt, clubNaam);
   vorigeWedstrijd = nabije.vorige;
   volgendeWedstrijd = nabije.volgende;
 
@@ -522,7 +586,7 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
 
       <div class="two-col-grid">
         <div class="panel">
-          <h2>Vorm & nabije wedstrijden</h2>
+          <h2>Vorm &amp; nabije wedstrijden</h2>
           <p class="muted-note">Laatste wedstrijden (meest recente rechts):</p>
           {vormReeks.length > 0 ? (
             <div class="vorm-row">
@@ -559,7 +623,7 @@ const reeksSlug = clubReeks ? slugifyReeks(clubReeks) : "";
         </div>
 
         <div class="panel">
-          <h2>Topschutters & kaarten</h2>
+          <h2>Topschutters &amp; kaarten</h2>
           {clubTopschutters.length > 0 ? (
             <table class="list-table">
               <thead>
