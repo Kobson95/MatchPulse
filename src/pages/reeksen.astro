@@ -954,7 +954,8 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
       .reeksen-section tbody td {
         padding: 0.52rem 0.42rem;
       }
-      .reeksen-section tbody td[data-datum-volledig] {
+      .reeksen-section tbody td[data-datum-volledig],
+      .reeksen-section tbody td.col-laatste-kaart {
         white-space: nowrap;
         font-size: 0.74rem;
       }
@@ -1211,7 +1212,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
               class="kaarten-ploeg-select"
               aria-label="Filter kaarten per ploeg"
             >
-              <option value="">Alle ploegen</option>
+              <option value="">Kies een ploeg...</option>
               {initialKaartenPloegen.map((ploeg) => (
                 <option value={ploeg}>{ploeg}</option>
               ))}
@@ -2179,7 +2180,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
         ].sort((a, b) => a.localeCompare(b, "nl"));
 
         const optionsHtml = [
-          `<option value="">Alle ploegen</option>`,
+          `<option value="">Kies een ploeg...</option>`,
           ...ploegen.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`),
         ].join("");
 
@@ -2235,12 +2236,21 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             const ploeg = renderClubLinkHtml(pickFieldClient(r, ["ploeg", "team", "club"], "-"));
             const geel = escapeHtml(pickFieldClient(r, ["geel", "gele kaarten", "yellow"], "0"));
             const rood = escapeHtml(pickFieldClient(r, ["rood", "rode kaarten", "red"], "0"));
+            const laatsteGeelRaw = pickFieldClient(
+              r,
+              ["laatste gele kaart", "laatste geel", "laatste kaart", "datum geel"],
+              ""
+            ).trim();
+            const laatsteGeel = laatsteGeelRaw
+              ? escapeHtml(laatsteGeelRaw)
+              : `<span class="form-empty">—</span>`;
 
             return `<tr>
               <td class="col-team">${speler}</td>
               <td>${ploeg}</td>
               <td class="col-center"><span class="card-yellow">${geel}</span></td>
               <td class="col-center"><span class="card-red">${rood}</span></td>
+              <td class="col-laatste-kaart">${laatsteGeel}</td>
             </tr>`;
           })
           .join("");
@@ -2251,6 +2261,7 @@ const initialSpeeldagen = groepeerPerSpeeldag(initialWedstrijden);
             <th>Ploeg</th>
             <th class="col-center">Geel</th>
             <th class="col-center">Rood</th>
+            <th>Laatste gele kaart</th>
           </tr></thead>
           <tbody>${body}</tbody>
         </table></div>`;
