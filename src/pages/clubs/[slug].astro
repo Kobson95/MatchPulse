@@ -345,17 +345,9 @@ export async function getStaticPaths() {
     const vormReeks = berekenVormReeksLocal(verrijkt, clubNaam, 5);
     const nabije = vindVorigeEnVolgendeLocal(verrijkt, clubNaam);
 
-    const heeftStriktOplopendeSpeeldagen =
-      verrijkt.length > 1 &&
-      verrijkt.every((w, i) => {
-        if (!w.speeldag || w.speeldag <= 0) return false;
-        if (i === 0) return true;
-        return w.speeldag > verrijkt[i - 1].speeldag;
-      });
-
     const clubWedstrijden = verrijkt.map((w, idx) => ({
       datum: w.datum,
-      speeldag: heeftStriktOplopendeSpeeldagen ? w.speeldag : idx + 1,
+      speeldag: idx + 1,
       thuis: w.thuis,
       uit: w.uit,
       uitslag:
@@ -1326,4 +1318,4 @@ const heeftLocatieData =
       }
     })();
   </script>
-</BaseLayout>[cite: 14]
+</BaseLayout>
