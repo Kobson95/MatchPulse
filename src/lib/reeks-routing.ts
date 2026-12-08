@@ -24,10 +24,42 @@ export function slugifyReeks(naam: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+export function slugifyClub(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export function maakReeksUrl(reeksNaam: string): string {
   const clean = String(reeksNaam || "").trim();
   if (!clean) return "/reeksen";
   return `/reeksen?reeks=${encodeURIComponent(slugifyReeks(clean))}`;
+}
+
+export function maakClubUrl(clubNaam: string): string {
+  const slug = slugifyClub(clubNaam);
+  return slug ? `/clubs/${encodeURIComponent(slug)}` : "/alle-reeksen";
+}
+
+export function reeksenKomenOvereen(a: string, b: string): boolean {
+  const slugA = slugifyReeks(a);
+  const slugB = slugifyReeks(b);
+  if (!slugA || !slugB) return false;
+  if (slugA === slugB) return true;
+
+  const kortA = slugA
+    .split("-")
+    .filter((p) => p && p !== "antwerpen")
+    .join("-");
+  const kortB = slugB
+    .split("-")
+    .filter((p) => p && p !== "antwerpen")
+    .join("-");
+
+  return Boolean(kortA && kortB && kortA === kortB);
 }
 
 export function vindJuisteReeks(
@@ -50,6 +82,9 @@ export function vindJuisteReeks(
   const doelSlug = slugifyReeks(schoon);
   const slugMatch = lijst.find((r) => slugifyReeks(r) === doelSlug);
   if (slugMatch) return slugMatch;
+
+  const fuzzyMatch = lijst.find((r) => reeksenKomenOvereen(r, schoon));
+  if (fuzzyMatch) return fuzzyMatch;
 
   return schoon;
 }
