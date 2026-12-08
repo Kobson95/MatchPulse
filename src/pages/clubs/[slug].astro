@@ -533,15 +533,16 @@ const heeftLocatieData =
       font-size: clamp(1.55rem, 3.8vw, 2.2rem);
       line-height: 1.14;
       letter-spacing: -0.025em;
-      margin-bottom: 0.4rem;
+      margin: 0 0 0.4rem;
     }
 
     .club-address {
       color: var(--text-muted);
       font-size: 0.9rem;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 0.4rem;
+      margin: 0;
     }
 
     .club-actions {
@@ -554,6 +555,7 @@ const heeftLocatieData =
     .club-btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 0.35rem;
       padding: 0.58rem 0.95rem;
       border-radius: 10px;
@@ -563,6 +565,7 @@ const heeftLocatieData =
       background: rgba(255, 255, 255, 0.05);
       color: var(--text);
       text-decoration: none;
+      white-space: nowrap;
       transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
     }
 
@@ -635,7 +638,7 @@ const heeftLocatieData =
 
     .two-col-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.85rem;
       margin-bottom: 1rem;
     }
@@ -646,6 +649,7 @@ const heeftLocatieData =
       border-radius: 16px;
       padding: 1.15rem 1.25rem;
       margin-bottom: 1rem;
+      min-width: 0;
     }
 
     .two-col-grid .panel {
@@ -797,6 +801,7 @@ const heeftLocatieData =
       font-size: 0.74rem;
       text-transform: uppercase;
       letter-spacing: 0.04em;
+      white-space: nowrap;
     }
 
     .list-table tr:last-child td {
@@ -858,6 +863,7 @@ const heeftLocatieData =
       border-radius: 7px;
       font-weight: 800;
       font-size: 0.82rem;
+      white-space: nowrap;
     }
 
     .uitslag-pill.is-gespeeld {
@@ -883,21 +889,63 @@ const heeftLocatieData =
       .stats-grid {
         grid-template-columns: repeat(3, 1fr);
       }
+      .two-col-grid {
+        grid-template-columns: 1fr;
+      }
     }
 
     @media (max-width: 640px) {
       .club-head {
-        padding: 0.95rem 0 0.7rem;
+        padding: 0.85rem 0 0.65rem;
       }
       .club-hero-card {
-        padding: 1.05rem;
+        padding: 1rem;
         border-radius: 16px;
+        gap: 0.85rem;
+      }
+      .club-address {
+        font-size: 0.82rem;
+      }
+      .club-actions {
+        width: 100%;
+        gap: 0.4rem;
+      }
+      .club-btn {
+        padding: 0.46rem 0.72rem;
+        font-size: 0.78rem;
+      }
+      .club-btn--primary {
+        flex: 1 1 100%;
       }
       .stats-grid {
         grid-template-columns: repeat(2, 1fr);
+        gap: 0.5rem;
+        margin-bottom: 0.8rem;
+      }
+      .stat-box {
+        padding: 0.65rem 0.6rem;
+        border-radius: 12px;
+      }
+      .stat-value {
+        font-size: 1.05rem;
+      }
+      .panel {
+        padding: 0.95rem 0.9rem;
+        border-radius: 14px;
+      }
+      .list-table {
+        font-size: 0.78rem;
+      }
+      .list-table th,
+      .list-table td {
+        padding: 0.48rem 0.42rem;
+      }
+      .uitslag-pill {
+        padding: 0.16rem 0.45rem;
+        font-size: 0.75rem;
       }
       .club-map-wrapper {
-        height: 230px;
+        height: 210px;
       }
     }
   </style>
@@ -1169,7 +1217,7 @@ const heeftLocatieData =
                 {clubWedstrijden.map((w) => (
                   <tr>
                     <td>{w.speeldag > 0 ? w.speeldag : "—"}</td>
-                    <td>{w.datum || "—"}</td>
+                    <td class="club-datum-neutraal">{w.datum || "—"}</td>
                     <td><strong>{w.thuis}</strong></td>
                     <td>
                       <span
