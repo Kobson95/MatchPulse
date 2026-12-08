@@ -1,10 +1,16 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import KrakerVanDeWeekCard from "../components/KrakerVanDeWeekCard.astro";
+import {
+  vindAutomatischeKraker,
+  type KrakerVanDeWeek,
+} from "../lib/kraker-van-de-week";
 import { ALLE_13_REEKSEN, maakReeksUrl } from "../lib/reeks-routing";
 import {
   REEKSEN,
   STANDAARD_REEKS,
   loadVoetbalscoresData,
+  verrijkWedstrijdenMetSpeeldag,
 } from "../lib/sheets";
 
 interface HomeTeksten {
@@ -57,6 +63,7 @@ let recenteWedstrijden: {
 }[] = [];
 
 let clubNamen: string[] = [];
+let krakerVanDeWeek: KrakerVanDeWeek | null = null;
 const teksten: HomeTeksten = { ...standaardTeksten };
 
 function poetsSheetTekst(raw: string, sleutel: keyof HomeTeksten): string {
@@ -132,7 +139,9 @@ try {
     }
 
     if (Array.isArray(data.wedstrijden)) {
-      recenteWedstrijden = data.wedstrijden
+      const verrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(data.wedstrijden);
+
+      recenteWedstrijden = verrijkteWedstrijden
         .filter((w) => w && w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null)
         .slice(-6)
         .reverse()
@@ -143,6 +152,11 @@ try {
           uit: String(w.uit || ""),
           uitslag: `${w.goalsThuis} - ${w.goalsUit}`,
         }));
+
+      krakerVanDeWeek = vindAutomatischeKraker(
+        Array.isArray(data.ploegen) ? data.ploegen : [],
+        data.wedstrijden
+      );
     }
   }
 } catch {
@@ -559,6 +573,8 @@ try {
         ))}
       </div>
     </section>
+
+    {krakerVanDeWeek && <KrakerVanDeWeekCard kraker={krakerVanDeWeek} />}
 
     {recenteWedstrijden.length > 0 && (
       <section>
