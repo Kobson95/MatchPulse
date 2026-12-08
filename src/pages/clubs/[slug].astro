@@ -64,6 +64,69 @@ function maakGoogleMapsRouteUrl(adres: string, naam: string): string {
 }
 
 export async function getStaticPaths() {
+  const NL_MAANDEN: Record<string, number> = {
+    januari: 0,
+    jan: 0,
+    februari: 1,
+    feb: 1,
+    maart: 2,
+    mrt: 2,
+    april: 3,
+    apr: 3,
+    mei: 4,
+    juni: 5,
+    jun: 5,
+    juli: 6,
+    jul: 6,
+    augustus: 7,
+    aug: 7,
+    september: 8,
+    sep: 8,
+    sept: 8,
+    oktober: 9,
+    okt: 9,
+    november: 10,
+    nov: 10,
+    december: 11,
+    dec: 11,
+  };
+
+  function parseDatumTimestamp(datumRaw: string): number {
+    const schoon = String(datumRaw || "")
+      .toLowerCase()
+      .replace(
+        /\b(ma|di|wo|do|vr|za|zo|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)\b/g,
+        " "
+      )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!schoon) return Number.MAX_SAFE_INTEGER;
+
+    const iso = schoon.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (iso) {
+      return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])).getTime();
+    }
+
+    const num = schoon.match(/^(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?$/);
+    if (num) {
+      let jaar = num[3] ? Number(num[3]) : 2026;
+      if (jaar < 100) jaar += 2000;
+      return new Date(jaar, Number(num[2]) - 1, Number(num[1])).getTime();
+    }
+
+    const tekst = schoon.match(/^(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?$/);
+    if (tekst) {
+      const maand = NL_MAANDEN[tekst[2]];
+      if (typeof maand === "number") {
+        const jaar = tekst[3] ? Number(tekst[3]) : 2026;
+        return new Date(jaar, maand, Number(tekst[1])).getTime();
+      }
+    }
+
+    return Number.MAX_SAFE_INTEGER;
+  }
+
   function slugifyClubLocal(naam: string): string {
     return String(naam || "")
       .toLowerCase()
@@ -268,17 +331,31 @@ export async function getStaticPaths() {
       }
     }
 
-    const verrijkt = alleVerrijkteWedstrijden.filter(
-      (w) =>
-        slugifyClubLocal(w.thuis) === slug || slugifyClubLocal(w.uit) === slug
-    );
+    const verrijkt = alleVerrijkteWedstrijden
+      .filter(
+        (w) =>
+          slugifyClubLocal(w.thuis) === slug || slugifyClubLocal(w.uit) === slug
+      )
+      .sort((a, b) => {
+        const datumDiff = parseDatumTimestamp(a.datum) - parseDatumTimestamp(b.datum);
+        if (datumDiff !== 0) return datumDiff;
+        return (a.speeldag || 999) - (b.speeldag || 999);
+      });
 
     const vormReeks = berekenVormReeksLocal(verrijkt, clubNaam, 5);
     const nabije = vindVorigeEnVolgendeLocal(verrijkt, clubNaam);
 
-    const clubWedstrijden = verrijkt.map((w) => ({
+    const heeftStriktOplopendeSpeeldagen =
+      verrijkt.length > 1 &&
+      verrijkt.every((w, i) => {
+        if (!w.speeldag || w.speeldag <= 0) return false;
+        if (i === 0) return true;
+        return w.speeldag > verrijkt[i - 1].speeldag;
+      });
+
+    const clubWedstrijden = verrijkt.map((w, idx) => ({
       datum: w.datum,
-      speeldag: w.speeldag,
+      speeldag: heeftStriktOplopendeSpeeldagen ? w.speeldag : idx + 1,
       thuis: w.thuis,
       uit: w.uit,
       uitslag:
@@ -1249,4 +1326,4 @@ const heeftLocatieData =
       }
     })();
   </script>
-</BaseLayout>
+</BaseLayout>[cite: 14]
