@@ -5,16 +5,20 @@ interface Props {
 }
 
 const { withText = true, size = 34 } = Astro.props;
+const veiligeSize =
+  typeof size === "number" && Number.isFinite(size) && size > 0
+    ? Math.min(Math.max(Math.round(size), 18), 96)
+    : 34;
 ---
 
 <span class="brand-logo">
   <img
     src="/logo-embleem.png"
     alt="Voetbalscores Antwerpen logo"
-    width={size}
-    height={size}
+    width={veiligeSize}
+    height={veiligeSize}
     class="brand-logo-img"
-    style={`width: ${size}px; height: ${size}px;`}
+    style={`width: ${veiligeSize}px; height: ${veiligeSize}px;`}
   />
 
   {withText && (
