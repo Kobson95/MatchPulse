@@ -1,3 +1,4 @@
+import { reeksenKomenOvereen } from "./reeks-routing";
 import {
   filterByReeks,
   pickField,
@@ -247,10 +248,8 @@ export function vindAutomatischeKraker(
     });
 
     const reeksWedstrijdenRaw = wedstrijdenRecords.filter((r) => {
-      const rowReeks = pickField(r, ["reeks", "divisie", "competitie"], "")
-        .trim()
-        .toLowerCase();
-      return rowReeks === reeks.toLowerCase();
+      const rowReeks = pickField(r, ["reeks", "divisie", "competitie"], "").trim();
+      return reeksenKomenOvereen(rowReeks, reeks);
     });
 
     const verrijkt = verrijkWedstrijdenMetSpeeldag(reeksWedstrijdenRaw);
