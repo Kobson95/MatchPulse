@@ -1,20 +1,17 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import {
+  ALLE_13_REEKSEN,
+  maakReeksUrl,
+  reeksenKomenOvereen,
+  slugifyReeks,
+} from "../lib/reeks-routing";
 import { REEKSEN, loadVoetbalscoresData, pickField, toNumber } from "../lib/sheets";
-
-function slugify(naam: string): string {
-  return String(naam || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-}
 
 interface ReeksOverzichtKaart {
   reeks: string;
   slug: string;
+  url: string;
   aantalPloegen: number;
   leiderNaam: string;
   leiderPunten: string;
@@ -23,29 +20,37 @@ interface ReeksOverzichtKaart {
   laatsteWedstrijd: string;
 }
 
-let actueleReeksen: string[] = [...REEKSEN];
+let actueleReeksen: string[] = Array.from(
+  new Set(
+    [...(Array.isArray(REEKSEN) ? REEKSEN : []), ...ALLE_13_REEKSEN]
+      .map((r) => String(r || "").trim())
+      .filter(Boolean)
+  )
+);
 let reeksKaarten: ReeksOverzichtKaart[] = [];
 let foutmelding = "";
 
 try {
   const data = await loadVoetbalscoresData();
   if (data && Array.isArray(data.reeksen) && data.reeksen.length > 0) {
-    actueleReeksen = data.reeksen;
+    actueleReeksen = Array.from(
+      new Set(
+        [...data.reeksen, ...ALLE_13_REEKSEN]
+          .map((r) => String(r).trim())
+          .filter(Boolean)
+      )
+    );
   }
 
   const ploegenRows = Array.isArray(data?.ploegen) ? data.ploegen : [];
   const wedstrijdenRows = Array.isArray(data?.wedstrijden) ? data.wedstrijden : [];
 
   reeksKaarten = actueleReeksen.map((reeks) => {
-    const targetReeks = reeks.trim().toLowerCase();
-
     const ploegenInReeks = ploegenRows
       .filter((row) => {
-        const rowReeks = pickField(row, ["reeks", "divisie", "competitie"], "")
-          .trim()
-          .toLowerCase();
+        const rowReeks = pickField(row, ["reeks", "divisie", "competitie"], "").trim();
         const naam = pickField(row, ["ploeg", "team", "naam", "club"], "").trim();
-        return rowReeks === targetReeks && naam !== "";
+        return reeksenKomenOvereen(rowReeks, reeks) && naam !== "";
       })
       .sort((a, b) => {
         const ptnDiff =
@@ -73,18 +78,33 @@ try {
     const tweede = ploegenInReeks[1];
 
     const wedstrijdenInReeks = wedstrijdenRows.filter((row) => {
-      const rowReeks = pickField(row, ["reeks", "divisie", "competitie"], "")
-        .trim()
-        .toLowerCase();
+      const rowReeks = pickField(row, ["reeks", "divisie", "competitie"], "").trim();
       const thuis = pickField(row, ["thuis", "thuisploeg", "home"], "").trim();
       const uit = pickField(row, ["uit", "uitploeg", "away"], "").trim();
-      return rowReeks === targetReeks && thuis !== "" && uit !== "";
+      return reeksenKomenOvereen(rowReeks, reeks) && thuis !== "" && uit !== "";
+    });
+
+    const gespeeldeWedstrijden = wedstrijdenInReeks.filter((row) => {
+      const rawScore = pickField(row, ["uitslag", "score", "resultaat"], "").trim();
+      const gThuis = pickField(
+        row,
+        ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals", "goals_thuis"],
+        ""
+      ).trim();
+      const gUit = pickField(
+        row,
+        ["goals uit", "uitgoals", "doelpunten uit", "uit goals", "goals_uit"],
+        ""
+      ).trim();
+      return Boolean(rawScore) || (gThuis !== "" && gUit !== "");
     });
 
     const laatsteRow =
-      wedstrijdenInReeks.length > 0
-        ? wedstrijdenInReeks[wedstrijdenInReeks.length - 1]
-        : null;
+      gespeeldeWedstrijden.length > 0
+        ? gespeeldeWedstrijden[gespeeldeWedstrijden.length - 1]
+        : wedstrijdenInReeks.length > 0
+          ? wedstrijdenInReeks[wedstrijdenInReeks.length - 1]
+          : null;
 
     let laatsteWedstrijd = "Nog geen wedstrijden beschikbaar";
     if (laatsteRow) {
@@ -97,24 +117,25 @@ try {
       ).trim();
       const gThuis = pickField(
         laatsteRow,
-        ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals"],
+        ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals", "goals_thuis"],
         ""
       ).trim();
       const gUit = pickField(
         laatsteRow,
-        ["goals uit", "uitgoals", "doelpunten uit", "uit goals"],
+        ["goals uit", "uitgoals", "doelpunten uit", "uit goals", "goals_uit"],
         ""
       ).trim();
       const scoreTekst =
         rawScore || (gThuis !== "" && gUit !== "" ? `${gThuis} - ${gUit}` : "");
       laatsteWedstrijd = scoreTekst
         ? `${thuis} ${scoreTekst} ${uit}`
-        : `${thuis} — ${uit}`;
+        : `${thuis} — ${uit} (nog te spelen)`;
     }
 
     return {
       reeks,
-      slug: slugify(reeks),
+      slug: slugifyReeks(reeks),
+      url: maakReeksUrl(reeks),
       aantalPloegen: ploegenInReeks.length,
       leiderNaam: leider
         ? pickField(leider, ["ploeg", "team", "naam", "club"], "Onbekend").trim()
@@ -136,7 +157,8 @@ try {
     "De live reeksgegevens konden momenteel niet worden opgehaald. Probeer het later opnieuw.";
   reeksKaarten = actueleReeksen.map((reeks) => ({
     reeks,
-    slug: slugify(reeks),
+    slug: slugifyReeks(reeks),
+    url: maakReeksUrl(reeks),
     aantalPloegen: 0,
     leiderNaam: "—",
     leiderPunten: "",
@@ -150,7 +172,7 @@ try {
 <BaseLayout
   title="Alle Reeksen — Voetbalscores Antwerpen"
   reeksen={actueleReeksen}
-  activePage="reeksen"
+  activePage="alle-reeksen"
 >
   <style is:global slot="head">
     .page-head {
@@ -399,7 +421,7 @@ try {
       <div class="reeksen-grid">
         {reeksKaarten.map((item) => (
           <a
-            href={`/reeksen?reeks=${encodeURIComponent(item.slug)}`}
+            href={item.url}
             class="reeks-card"
             data-reeks-slug={item.slug}
             data-reeks-name={item.reeks}
