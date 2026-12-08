@@ -16,7 +16,7 @@ const {
   beschrijving = "Zet uw merk in de kijker bij spelers, trainers en supporters uit de Antwerpse provinciale reeksen — op mobiel én desktop.",
   logoSrc = "/logo-embleem.png",
   websiteUrl = "",
-  ctaLabel = "Bekijk sponsorplek",
+  ctaLabel = "Bezoek website",
   contactUrl = "/basisinfo",
   isVoorbeeld = true,
 } = Astro.props;
@@ -50,6 +50,13 @@ const actieTekst = heeftExterneLink ? ctaLabel : "Meer info & contact →";
       <h2 class="sponsor-title">{naam}</h2>
       <p class="sponsor-sub">{subtitel}</p>
       <p class="sponsor-desc">{beschrijving}</p>
+
+      {isVoorbeeld && (
+        <ul class="sponsor-perks">
+          <li>Vaste plek naast de Kraker van de week</li>
+          <li>Lokaal bereik in alle Antwerpse reeksen</li>
+        </ul>
+      )}
     </div>
   </div>
 
@@ -80,9 +87,9 @@ const actieTekst = heeftExterneLink ? ctaLabel : "Meer info & contact →";
 <style>
   .sponsor-card {
     background:
-      radial-gradient(circle at 90% 12%, rgba(34, 197, 94, 0.11), transparent 45%),
-      linear-gradient(150deg, rgba(15, 23, 42, 0.98), rgba(9, 15, 28, 0.98));
-    border: 1px dashed rgba(148, 163, 184, 0.34);
+      radial-gradient(circle at 90% 12%, rgba(34, 197, 94, 0.12), transparent 45%),
+      linear-gradient(150deg, rgba(16, 26, 46, 0.98), rgba(10, 17, 31, 0.98));
+    border: 1px dashed rgba(148, 163, 184, 0.36);
     border-radius: 18px;
     padding: 1.15rem 1.25rem;
     display: flex;
@@ -188,6 +195,16 @@ const actieTekst = heeftExterneLink ? ctaLabel : "Meer info & contact →";
     font-size: 0.85rem;
     line-height: 1.5;
     color: var(--text-muted);
+  }
+
+  .sponsor-perks {
+    margin: 0.55rem 0 0;
+    padding-left: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.22rem;
+    font-size: 0.79rem;
+    color: #cbd5e1;
   }
 
   .sponsor-footer {
