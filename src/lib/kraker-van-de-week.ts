@@ -29,43 +29,57 @@ function normaalTeamNaam(naam: string): string {
     .trim();
 }
 
-function bepaalMiniZin(posA: number | null, posB: number | null): {
+function bepaalMiniZin(
+  posA: number | null,
+  posB: number | null,
+  isKomendeSpeeldag: boolean
+): {
   tag: string;
   miniZin: string;
 } {
-  const paar = [posA, posB].filter((p): p is number => typeof p === "number" && p > 0).sort((a, b) => a - b);
+  const paar = [posA, posB]
+    .filter((p): p is number => typeof p === "number" && p > 0)
+    .sort((a, b) => a - b);
 
   if (paar.length === 2) {
     const [a, b] = paar;
     if (a === 1 && b === 2) {
       return {
         tag: "Topper #1 vs #2",
-        miniZin: "De rechtstreekse strijd om de koppositie ligt op tafel.",
+        miniZin: isKomendeSpeeldag
+          ? "De rechtstreekse strijd om de koppositie staat op het programma."
+          : "De rechtstreekse strijd om de koppositie ligt op tafel.",
       };
     }
     if (a === 1 && b === 3) {
       return {
         tag: "Leider tegen #3",
-        miniZin: "De koploper krijgt een serieuze test van de nummer drie.",
+        miniZin: isKomendeSpeeldag
+          ? "De koploper krijgt komende speeldag een serieuze test van de nummer drie."
+          : "De koploper kreeg een serieuze test van de nummer drie.",
       };
     }
     if (a === 2 && b === 3) {
       return {
         tag: "Subtop-kraker #2 vs #3",
-        miniZin: "Bovenin wordt geen centimeter cadeau gedaan dit weekend.",
+        miniZin: "Bovenin wordt geen centimeter cadeau gedaan.",
       };
     }
     if (a <= 3 || b <= 3) {
       return {
         tag: "Bovenin de stand",
-        miniZin: "Een duel met directe gevolgen voor het klassement.",
+        miniZin: isKomendeSpeeldag
+          ? "Een affiche van de komende speeldag met directe gevolgen bovenin."
+          : "Een duel met directe gevolgen voor het klassement.",
       };
     }
   }
 
   return {
-    tag: "Affiche van de week",
-    miniZin: "Vuurwerk langs de lijn — deze wil je niet missen.",
+    tag: isKomendeSpeeldag ? "Komende speeldag" : "Affiche van de week",
+    miniZin: isKomendeSpeeldag
+      ? "Een mooie afspraak op de eerstvolgende speeldag."
+      : "Vuurwerk langs de lijn — deze wil je niet missen.",
   };
 }
 
@@ -88,18 +102,19 @@ export function vindAutomatischeKraker(
 
   const kandidaten: {
     prioriteit: number;
+    speeldag: number;
     kraker: KrakerVanDeWeek;
   }[] = [];
 
   for (const reeks of reeksenUitData) {
     const geklasseerd = filterByReeks(ploegenRecords, reeks, "ploegen");
-    const topPosities = new Map<string, { positie: number; punten: number }>();
+    const standInfo = new Map<string, { positie: number; punten: number }>();
 
     geklasseerd.forEach((rij, index) => {
       const naam = normaalTeamNaam(pickField(rij, ["ploeg", "team", "naam"], ""));
       const punten = toNumber(pickField(rij, ["punten", "ptn", "pts"], "0"), 0);
       if (naam) {
-        topPosities.set(naam, { positie: index + 1, punten });
+        standInfo.set(naam, { positie: index + 1, punten });
       }
     });
 
@@ -112,9 +127,17 @@ export function vindAutomatischeKraker(
 
     const verrijkt = verrijkWedstrijdenMetSpeeldag(reeksWedstrijdenRaw);
 
+    // Bepaal de eerstvolgende nog te spelen speeldag binnen deze reeks
+    const komendeWedstrijden = verrijkt.filter((w) => !w.gespeeld);
+    const komendeSpeeldagen = komendeWedstrijden
+      .map((w) => w.speeldag)
+      .filter((sd) => sd > 0);
+    const eerstvolgendeSpeeldag =
+      komendeSpeeldagen.length > 0 ? Math.min(...komendeSpeeldagen) : null;
+
     for (const w of verrijkt) {
-      const infoThuis = topPosities.get(normaalTeamNaam(w.thuis));
-      const infoUit = topPosities.get(normaalTeamNaam(w.uit));
+      const infoThuis = standInfo.get(normaalTeamNaam(w.thuis));
+      const infoUit = standInfo.get(normaalTeamNaam(w.uit));
 
       const posThuis = infoThuis?.positie ?? null;
       const posUit = infoUit?.positie ?? null;
@@ -132,19 +155,26 @@ export function vindAutomatischeKraker(
         (posThuis !== null && posThuis >= 1 && posThuis <= 3) ||
         (posUit !== null && posUit >= 1 && posUit <= 3);
 
+      const isEerstvolgendeSpeeldag =
+        !w.gespeeld &&
+        eerstvolgendeSpeeldag !== null &&
+        w.speeldag === eerstvolgendeSpeeldag;
+
       // Prioriteit:
-      // 1 = Nog niet gespeelde top-3 clash
-      // 2 = Reeds gespeelde top-3 clash
-      // 3 = Nog niet gespeelde wedstrijd met minstens één top-3 ploeg
-      // 4 = Overige wedstrijd als fallback
-      let prioriteit = 4;
-      if (isTop3Duels && !w.gespeeld) prioriteit = 1;
-      else if (isTop3Duels && w.gespeeld) prioriteit = 2;
-      else if (isMinimaalEenTop3 && !w.gespeeld) prioriteit = 3;
-      else if (isMinimaalEenTop3 && w.gespeeld) prioriteit = 4;
+      // 1 = Nog niet gespeelde top-3 clash op de eerstvolgende speeldag van de reeks
+      // 2 = Nog niet gespeelde match met minstens 1 top-3 ploeg op de eerstvolgende speeldag
+      // 3 = Overige nog niet gespeelde match op de eerstvolgende speeldag
+      // 4 = Overige nog niet gespeelde match (bijv. zonder speeldagnummer)
+      // 5 = Fallback: reeds gespeelde wedstrijd als er nergens meer een komende match is
+      let prioriteit = 5;
+      if (isEerstvolgendeSpeeldag && isTop3Duels) prioriteit = 1;
+      else if (isEerstvolgendeSpeeldag && isMinimaalEenTop3) prioriteit = 2;
+      else if (isEerstvolgendeSpeeldag) prioriteit = 3;
+      else if (!w.gespeeld) prioriteit = 4;
       else prioriteit = 5;
 
-      const { tag, miniZin } = bepaalMiniZin(posThuis, posUit);
+      const isKomendeMatch = !w.gespeeld;
+      const { tag, miniZin } = bepaalMiniZin(posThuis, posUit, isKomendeMatch);
       const uitslag =
         w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
           ? `${w.goalsThuis} - ${w.goalsUit}`
@@ -152,6 +182,7 @@ export function vindAutomatischeKraker(
 
       kandidaten.push({
         prioriteit,
+        speeldag: w.speeldag > 0 ? w.speeldag : 999,
         kraker: {
           reeks: w.reeks || reeks,
           thuis: w.thuis,
@@ -175,9 +206,8 @@ export function vindAutomatischeKraker(
 
   kandidaten.sort((a, b) => {
     if (a.prioriteit !== b.prioriteit) return a.prioriteit - b.prioriteit;
-    const sdA = a.kraker.speeldag > 0 ? a.kraker.speeldag : 999;
-    const sdB = b.kraker.speeldag > 0 ? b.kraker.speeldag : 999;
-    return sdA - sdB;
+    if (a.speeldag !== b.speeldag) return a.speeldag - b.speeldag;
+    return 0;
   });
 
   return kandidaten[0].kraker;
