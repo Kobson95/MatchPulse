@@ -101,7 +101,7 @@ function slugifyClub(naam: string): string {
 
           <div data-periode-table-wrap hidden={!heeftMatchen}>
             <div class="periode-table-wrap">
-              <table>
+              <table class="periode-stand-table">
                 <thead>
                   <tr>
                     <th class="col-num">Rang</th>
@@ -131,23 +131,25 @@ function slugifyClub(naam: string): string {
                           </span>
                         </td>
                         <td class="col-team">
-                          {slug ? (
-                            <a href={`/clubs/${encodeURIComponent(slug)}`} class="periode-club-link">
-                              {rij.ploeg}
-                            </a>
-                          ) : (
-                            <span>{rij.ploeg}</span>
-                          )}
-                          {isWinnaar && (
-                            <span class="mini-tag mini-winnaar" title="Periodewinnaar">
-                              🏆 Periode
-                            </span>
-                          )}
-                          {isTicketOntvanger && (
-                            <span class="mini-tag mini-ticket" title="Eindrondeticket opgeschoven">
-                              🎟️ Ticket
-                            </span>
-                          )}
+                          <span class="periode-team-inner">
+                            {slug ? (
+                              <a href={`/clubs/${encodeURIComponent(slug)}`} class="periode-club-link">
+                                {rij.ploeg}
+                              </a>
+                            ) : (
+                              <span>{rij.ploeg}</span>
+                            )}
+                            {isWinnaar && (
+                              <span class="mini-tag mini-winnaar" title="Periodewinnaar">
+                                🏆 Periode
+                              </span>
+                            )}
+                            {isTicketOntvanger && (
+                              <span class="mini-tag mini-ticket" title="Eindrondeticket opgeschoven">
+                                🎟️ Ticket
+                              </span>
+                            )}
+                          </span>
                         </td>
                         <td class="col-num">{rij.gespeeld}</td>
                         <td class="col-num">{rij.winst}</td>
@@ -243,16 +245,16 @@ function slugifyClub(naam: string): string {
   }
 
   .periode-card {
-    background: var(--card, #111827);
-    border: 1px solid var(--border, #243044);
-    border-radius: 12px;
+    background: linear-gradient(180deg, rgba(17, 26, 46, 0.96), rgba(11, 18, 33, 0.98));
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 16px;
     overflow: hidden;
   }
 
   .periode-card-head {
-    background: var(--card-header, #162035);
-    border-bottom: 1px solid var(--border, #243044);
-    padding: 0.8rem 1rem;
+    background: rgba(22, 32, 53, 0.95);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    padding: 0.85rem 1.1rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -299,7 +301,7 @@ function slugifyClub(naam: string): string {
     border-bottom: 1px solid rgba(245, 158, 11, 0.28);
     color: #fbbf24;
     font-size: 0.8rem;
-    padding: 0.5rem 1rem;
+    padding: 0.5rem 1.1rem;
   }
 
   .periode-table-wrap {
@@ -308,82 +310,102 @@ function slugifyClub(naam: string): string {
     -webkit-overflow-scrolling: touch;
   }
 
-  .periode-card table {
+  .periode-stand-table {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 0.84rem;
+    min-width: 560px;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 0.85rem;
     font-variant-numeric: tabular-nums;
   }
 
-  .periode-card thead th {
-    padding: 0.55rem 0.6rem;
+  .periode-stand-table thead th {
+    padding: 0.65rem 0.75rem;
     font-size: 0.72rem;
+    font-weight: 750;
     text-transform: uppercase;
-    color: var(--text-muted, #94a3b8);
-    border-bottom: 1px solid var(--border, #243044);
+    letter-spacing: 0.05em;
+    color: #94a3b8;
+    background: #10192d;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
     text-align: left;
     white-space: nowrap;
   }
 
-  .periode-card tbody td {
-    padding: 0.55rem 0.6rem;
-    border-bottom: 1px solid rgba(36, 48, 68, 0.6);
+  .periode-stand-table tbody td {
+    padding: 0.62rem 0.75rem;
+    background: #0d1526;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+    color: #e2e8f0;
     vertical-align: middle;
+    transition: background-color 0.14s ease;
   }
 
-  .periode-card tbody tr:last-child td {
+  .periode-stand-table tbody tr:hover td {
+    background: #142038;
+  }
+
+  .periode-stand-table tbody tr.row-periode-winnaar td {
+    background: #10212b;
+  }
+
+  .periode-stand-table tbody tr.row-periode-winnaar:hover td {
+    background: #152b38;
+  }
+
+  .periode-stand-table tbody tr:last-child td {
     border-bottom: none;
-  }
-
-  .periode-card tbody tr.row-periode-winnaar {
-    background: rgba(34, 197, 94, 0.09);
   }
 
   .periode-rang-pill {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 1.55rem;
-    height: 1.55rem;
+    min-width: 1.65rem;
+    height: 1.65rem;
     padding: 0 0.35rem;
-    border-radius: 6px;
-    background: rgba(148, 163, 184, 0.12);
-    color: var(--text, #e2e8f0);
-    font-weight: 700;
+    border-radius: 8px;
+    background: rgba(148, 163, 184, 0.1);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    color: #cbd5e1;
+    font-weight: 750;
     font-size: 0.78rem;
   }
 
   .periode-rang-pill.is-top {
-    background: var(--accent-soft, rgba(34, 197, 94, 0.16));
-    color: #4ade80;
-    border: 1px solid rgba(34, 197, 94, 0.35);
+    background: linear-gradient(135deg, #22c55e, #16a34a);
+    color: #052e16;
+    border-color: rgba(134, 239, 172, 0.5);
+    box-shadow: 0 4px 12px rgba(34, 197, 94, 0.35);
   }
 
-  .col-team {
-    display: flex;
+  .periode-team-inner {
+    display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.45rem;
     flex-wrap: wrap;
-    font-weight: 600;
+    font-weight: 650;
   }
 
   .periode-club-link {
-    color: inherit;
+    color: #f1f5f9;
     text-decoration: none;
-    font-weight: 600;
+    font-weight: 650;
   }
 
   .periode-club-link:hover {
     color: #4ade80;
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .mini-tag {
     font-size: 0.68rem;
     font-weight: 800;
-    padding: 0.1rem 0.42rem;
+    padding: 0.12rem 0.46rem;
     border-radius: 999px;
     text-transform: uppercase;
+    white-space: nowrap;
   }
 
   .mini-winnaar {
@@ -396,18 +418,19 @@ function slugifyClub(naam: string): string {
     color: #fbbf24;
   }
 
-  .col-num {
+  .periode-stand-table th.col-num,
+  .periode-stand-table td.col-num {
     text-align: center;
     white-space: nowrap;
   }
 
-  .col-pts {
+  .periode-stand-table td.col-pts {
     font-weight: 800;
     color: #4ade80;
   }
 
   .periode-empty {
-    padding: 1rem;
+    padding: 1rem 1.1rem;
     color: var(--text-muted, #94a3b8);
     font-size: 0.88rem;
     margin: 0;
@@ -438,13 +461,14 @@ function slugifyClub(naam: string): string {
       padding: 0.68rem 0.85rem;
     }
 
-    .periode-card table {
+    .periode-stand-table {
+      min-width: 480px;
       font-size: 0.79rem;
     }
 
-    .periode-card thead th,
-    .periode-card tbody td {
-      padding: 0.48rem 0.42rem;
+    .periode-stand-table thead th,
+    .periode-stand-table tbody td {
+      padding: 0.5rem 0.45rem;
     }
   }
 </style>
