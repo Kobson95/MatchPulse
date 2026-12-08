@@ -206,6 +206,10 @@ function slugifyClub(naam: string): string {
 </script>
 
 <style is:global>
+  .klassement-switcher {
+    margin-bottom: 1.4rem;
+  }
+
   .klassement-tabs-bar {
     display: flex;
     align-items: center;
@@ -437,6 +441,10 @@ function slugifyClub(naam: string): string {
   }
 
   @media (max-width: 640px) {
+    .klassement-switcher {
+      margin-bottom: 1rem;
+    }
+
     .klassement-tabs-bar {
       flex-wrap: nowrap;
       overflow-x: auto;
