@@ -1006,7 +1006,11 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
 
   <section class="reeksen-content">
     <div class="container">
-      {foutmelding && <div class="error-alert">{foutmelding}</div>}
+      {foutmelding && (
+        <div class="error-alert" data-server-error>
+          {foutmelding}
+        </div>
+      )}
 
       <div data-reeksen-data>
         <div id="panel-klassement" class="tab-panel active" role="tabpanel">
@@ -1103,11 +1107,11 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
           </div>
         </div>
 
-        <div id="panel-wedstrijden" class="tab-panel" role="tabpanel">
+        <div id="panel-wedstrijden" class="tab-panel" role="tabpanel" hidden>
           <WedstrijdenOverzicht reeks={startReeksLabel} wedstrijden={verrijkteWedstrijden} />
         </div>
 
-        <div id="panel-topschutters" class="tab-panel" role="tabpanel">
+        <div id="panel-topschutters" class="tab-panel" role="tabpanel" hidden>
           <div class="extra-card">
             <h2>Topschutters — <span data-topschutters-reeks-label>{startReeksLabel}</span></h2>
             <div style="overflow-x: auto;">
@@ -1143,7 +1147,7 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
           </div>
         </div>
 
-        <div id="panel-kaarten" class="tab-panel" role="tabpanel">
+        <div id="panel-kaarten" class="tab-panel" role="tabpanel" hidden>
           <div class="extra-card">
             <h2>Kaarten — <span data-kaarten-tab-reeks-label>{startReeksLabel}</span></h2>
             <div style="overflow-x: auto;">
@@ -1225,17 +1229,29 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
 
       const MAANDEN_NL = {
         januari: 0,
+        jan: 0,
         februari: 1,
+        feb: 1,
         maart: 2,
+        mrt: 2,
         april: 3,
+        apr: 3,
         mei: 4,
         juni: 5,
+        jun: 5,
         juli: 6,
+        jul: 6,
         augustus: 7,
+        aug: 7,
         september: 8,
+        sep: 8,
+        sept: 8,
         oktober: 9,
+        okt: 9,
         november: 10,
+        nov: 10,
         december: 11,
+        dec: 11,
       };
 
       const MAANDEN_KORT_NL = [
@@ -1282,6 +1298,11 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
         try {
           sessionStorage.setItem(CACHE_KEY, JSON.stringify(payload));
         } catch {}
+      }
+
+      function verbergServerFout() {
+        const errEl = document.querySelector("[data-server-error]");
+        if (errEl) errEl.remove();
       }
 
       function slugifyClient(naam) {
@@ -1338,25 +1359,49 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
           .replace(/"/g, "&quot;");
       }
 
+      function inferSeizoenJaarClient(maandIdx) {
+        const nu = new Date();
+        const huidigJaar = nu.getFullYear();
+        const startJaar = nu.getMonth() >= 6 ? huidigJaar : huidigJaar - 1;
+        return maandIdx >= 7 ? startJaar : startJaar + 1;
+      }
+
       function parseDatumObj(raw) {
-        const clean = String(raw || "").replace(/\s+/g, " ").trim();
+        const clean = String(raw || "")
+          .toLowerCase()
+          .replace(/\b(ma|di|wo|do|vr|za|zo|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)\b/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+
         if (!clean) return null;
-        const match = clean.match(/^(\d{1,2})\s+([a-zà-ÿ]+)\s+(\d{4})$/i);
+
+        const iso = clean.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+        if (iso) {
+          const jaar = parseInt(iso[1], 10);
+          const maandIdx = parseInt(iso[2], 10) - 1;
+          const dag = parseInt(iso[3], 10);
+          return { raw: clean, dag, maandIdx, jaar, ts: Date.UTC(jaar, maandIdx, dag) };
+        }
+
+        const num = clean.match(/^(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?$/);
+        if (num) {
+          const dag = parseInt(num[1], 10);
+          const maandIdx = parseInt(num[2], 10) - 1;
+          let jaar = num[3] ? parseInt(num[3], 10) : inferSeizoenJaarClient(maandIdx);
+          if (jaar < 100) jaar += 2000;
+          return { raw: clean, dag, maandIdx, jaar, ts: Date.UTC(jaar, maandIdx, dag) };
+        }
+
+        const match = clean.match(/^(\d{1,2})\s+([a-zà-ÿ]+)(?:\s+(\d{4}))?$/i);
         if (match) {
           const dag = parseInt(match[1], 10);
           const maandIdx = MAANDEN_NL[match[2].toLowerCase()];
-          const jaar = parseInt(match[3], 10);
+          const jaar = match[3] ? parseInt(match[3], 10) : inferSeizoenJaarClient(maandIdx);
           if (Number.isFinite(dag) && maandIdx !== undefined && Number.isFinite(jaar)) {
-            const d = new Date(Date.UTC(jaar, maandIdx, dag));
-            return {
-              raw: clean,
-              dag,
-              maandIdx,
-              jaar,
-              ts: d.getTime(),
-            };
+            return { raw: clean, dag, maandIdx, jaar, ts: Date.UTC(jaar, maandIdx, dag) };
           }
         }
+
         return { raw: clean, dag: null, maandIdx: null, jaar: null, ts: Number.POSITIVE_INFINITY };
       }
 
@@ -1393,7 +1438,7 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
 
         if (alleZelfdeMaandEnJaar) {
           const dagen = gesorteerd.map((p) => String(p.dag));
-          const maandEnJaar = gesorteerd[0].raw.replace(/^\d{1,2}\s+/, "");
+          const maandEnJaar = `${MAANDEN_KORT_NL[gesorteerd[0].maandIdx]} ${gesorteerd[0].jaar}`;
           if (gesorteerd.length >= 3) {
             return `${dagen[0]} – ${dagen[dagen.length - 1]} ${maandEnJaar}`;
           }
@@ -2484,7 +2529,12 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
           topschuttersRowsAll: parseCsvClient(topschuttersCsv),
         };
 
-        schrijfCache(parsed);
+        const heeftData =
+          parsed.ploegenRowsAll.length > 0 || parsed.wedstrijdenRowsAll.length > 0;
+        if (heeftData) {
+          verbergServerFout();
+          schrijfCache(parsed);
+        }
         return parsed;
       }
 
@@ -2494,6 +2544,7 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
 
         const cached = leesCache();
         if (cached) {
+          verbergServerFout();
           renderDataVoorReeks(doelReeks, cached);
           verversSheetsInAchtergrond()
             .then((vers) => {
@@ -2559,7 +2610,9 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
           btn.setAttribute("aria-selected", String(isActive));
         });
         tabPanels.forEach((panel) => {
-          panel.classList.toggle("active", panel.id === `panel-${tabName}`);
+          const isActive = panel.id === `panel-${tabName}`;
+          panel.classList.toggle("active", isActive);
+          panel.hidden = !isActive;
         });
       }
 
