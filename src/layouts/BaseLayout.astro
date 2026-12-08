@@ -4,6 +4,8 @@ import { ALLE_13_REEKSEN, maakReeksUrl } from "../lib/reeks-routing";
 
 interface Props {
   title?: string;
+  description?: string;
+  image?: string;
   reeksen?: readonly string[];
   activePage?: "home" | "reeksen" | "alle-reeksen" | "basisinfo";
   showReeksSelect?: boolean;
@@ -12,11 +14,19 @@ interface Props {
 
 const {
   title = "Voetbalscores Antwerpen",
+  description = "Actuele standen, wedstrijden, topschutters en kaarten uit het provinciaal voetbal in Antwerpen.",
+  image = "/og-image.png",
   reeksen = ALLE_13_REEKSEN,
   activePage = "home",
   showReeksSelect = false,
   initialReeks = "",
 } = Astro.props;
+
+const siteOrigin = (Astro.site ? Astro.site.toString() : Astro.url.origin).replace(/\/+$/, "");
+const canonicalUrl = new URL(Astro.url.pathname + Astro.url.search, `${siteOrigin}/`).toString();
+const ogImageUrl = /^https?:\/\//i.test(image)
+  ? image
+  : new URL(image.startsWith("/") ? image : `/${image}`, `${siteOrigin}/`).toString();
 
 const alleReeksenLijst = Array.from(
   new Set(
@@ -33,7 +43,27 @@ const alleReeksenLijst = Array.from(
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
     <link rel="icon" type="image/png" href="/logo-embleem.png" />
+
+    <!-- OpenGraph (WhatsApp, Facebook, LinkedIn, Discord) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Voetbalscores Antwerpen" />
+    <meta property="og:locale" content="nl_BE" />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:alt" content={`${title} — Provinciaal voetbal Antwerpen`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
 
     <script
       is:inline
