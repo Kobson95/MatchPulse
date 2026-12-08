@@ -306,8 +306,24 @@ export async function getStaticPaths() {
       }
     }
 
+    const verrijkt = alleVerrijkteWedstrijden
+      .filter(
+        (w) =>
+          slugifyClubLocal(w.thuis) === slug || slugifyClubLocal(w.uit) === slug
+      )
+      .sort((a, b) => {
+        const datumDiff = parseDatumTimestamp(a.datum) - parseDatumTimestamp(b.datum);
+        if (datumDiff !== 0) return datumDiff;
+        return (a.speeldag || 999) - (b.speeldag || 999);
+      });
+
+    const gespeeldUitWedstrijden = verrijkt.filter(
+      (w) => w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null
+    ).length;
+
     let rangschikking: string | number = "—";
-    let gespeeldAantal: string | number = "—";
+    let gespeeldAantal: string | number =
+      gespeeldUitWedstrijden > 0 ? gespeeldUitWedstrijden : "—";
     let gewonnenAantal: string | number = "—";
     let gelijkAantal: string | number = "—";
     let verlorenAantal: string | number = "—";
@@ -339,6 +355,10 @@ export async function getStaticPaths() {
             toNumber(pickField(b, ["ds", "doelsaldo", "saldo"], "0")) -
             toNumber(pickField(a, ["ds", "doelsaldo", "saldo"], "0"));
           if (dsDiff !== 0) return dsDiff;
+          const dvDiff =
+            toNumber(pickField(b, ["dv", "goals voor", "doelpunten voor"], "0")) -
+            toNumber(pickField(a, ["dv", "goals voor", "doelpunten voor"], "0"));
+          if (dvDiff !== 0) return dvDiff;
           return pickField(a, ["ploeg", "team", "naam", "club"], "").localeCompare(
             pickField(b, ["ploeg", "team", "naam", "club"], ""),
             "nl"
@@ -353,19 +373,30 @@ export async function getStaticPaths() {
       if (idx >= 0) {
         const rij = reeksPloegen[idx];
         rangschikking = idx + 1;
-        gespeeldAantal = pickField(rij, ["gs", "gespeeld", "wed", "m"], "—");
-        gewonnenAantal = pickField(rij, ["w", "gewonnen", "v_w"], "—");
-        gelijkAantal = pickField(rij, ["g", "gelijk", "d"], "—");
-        verlorenAantal = pickField(rij, ["v", "verloren", "l"], "—");
+
+        const wVal = toNumber(pickField(rij, ["w", "gewonnen"], "0"), 0);
+        const glVal = toNumber(pickField(rij, ["gl", "gelijk", "g_gelijk"], "0"), 0);
+        const vVal = toNumber(pickField(rij, ["v", "verloren"], "0"), 0);
+        const gsRaw = pickField(rij, ["gs", "gespeeld", "wed", "m"], "").trim();
+
+        gespeeldAantal =
+          gsRaw !== ""
+            ? toNumber(gsRaw, gespeeldUitWedstrijden)
+            : gespeeldUitWedstrijden > 0
+              ? gespeeldUitWedstrijden
+              : wVal + glVal + vVal;
+        gewonnenAantal = pickField(rij, ["w", "gewonnen"], "0");
+        gelijkAantal = pickField(rij, ["gl", "gelijk", "g_gelijk"], "0");
+        verlorenAantal = pickField(rij, ["v", "verloren"], "0");
         doelpuntenVoor = pickField(
           rij,
           ["dv", "goals voor", "doelpunten voor", "gf"],
-          "—"
+          "0"
         );
         doelpuntenTegen = pickField(
           rij,
           ["dt", "goals tegen", "doelpunten tegen", "ga"],
-          "—"
+          "0"
         );
         const rawDs = pickField(rij, ["ds", "doelsaldo", "saldo", "gd"], "");
         if (rawDs !== "") {
@@ -375,21 +406,14 @@ export async function getStaticPaths() {
               ? `+${numDs}`
               : String(numDs)
             : rawDs;
+        } else {
+          const berekendDs =
+            toNumber(doelpuntenVoor, 0) - toNumber(doelpuntenTegen, 0);
+          doelsaldoFormatted = berekendDs > 0 ? `+${berekendDs}` : String(berekendDs);
         }
-        puntenAantal = pickField(rij, ["punten", "ptn", "pts"], "—");
+        puntenAantal = pickField(rij, ["punten", "ptn", "pts"], "0");
       }
     }
-
-    const verrijkt = alleVerrijkteWedstrijden
-      .filter(
-        (w) =>
-          slugifyClubLocal(w.thuis) === slug || slugifyClubLocal(w.uit) === slug
-      )
-      .sort((a, b) => {
-        const datumDiff = parseDatumTimestamp(a.datum) - parseDatumTimestamp(b.datum);
-        if (datumDiff !== 0) return datumDiff;
-        return (a.speeldag || 999) - (b.speeldag || 999);
-      });
 
     const vormReeks = berekenVormReeksLocal(verrijkt, clubNaam, 5);
     const nabije = vindVorigeEnVolgendeLocal(verrijkt, clubNaam);
@@ -1501,3 +1525,6 @@ const heeftLocatieData =
     })();
   </script>
 </BaseLayout>
+```[cite: 8]
+
+Als je nog andere onderdelen van de clubfiche ziet die niet helemaal kloppen met de data uit je sheets, zeg het gerust — dan kijken we dat direct na!
