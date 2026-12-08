@@ -494,6 +494,7 @@ const alleReeksenLijst = Array.from(
               type="button"
               class="nav-dropdown-btn"
               data-reeks-dropdown-toggle
+              aria-haspopup="menu"
               aria-expanded="false"
             >
               <span>Reeksen</span>
@@ -540,16 +541,26 @@ const alleReeksenLijst = Array.from(
         const toggle = document.querySelector("[data-reeks-dropdown-toggle]");
         if (!dropdown || !toggle) return;
 
+        function setOpen(open) {
+          dropdown.classList.toggle("open", open);
+          toggle.setAttribute("aria-expanded", String(open));
+        }
+
         toggle.addEventListener("click", (event) => {
           event.stopPropagation();
-          const isOpen = dropdown.classList.toggle("open");
-          toggle.setAttribute("aria-expanded", String(isOpen));
+          setOpen(!dropdown.classList.contains("open"));
         });
 
         document.addEventListener("click", (event) => {
           if (!dropdown.contains(event.target)) {
-            dropdown.classList.remove("open");
-            toggle.setAttribute("aria-expanded", "false");
+            setOpen(false);
+          }
+        });
+
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape" && dropdown.classList.contains("open")) {
+            setOpen(false);
+            toggle.focus();
           }
         });
       })();
