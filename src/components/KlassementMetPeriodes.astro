@@ -99,7 +99,7 @@ function slugifyClub(naam: string): string {
             )}
           </div>
 
-          {heeftMatchen ? (
+          <div data-periode-table-wrap hidden={!heeftMatchen}>
             <div class="periode-table-wrap">
               <table>
                 <thead>
@@ -163,11 +163,11 @@ function slugifyClub(naam: string): string {
                 </tbody>
               </table>
             </div>
-          ) : (
-            <p class="periode-empty" data-periode-empty={p.periode}>
-              Nog geen gespeelde wedstrijden in deze periode.
-            </p>
-          )}
+          </div>
+
+          <p class="periode-empty" data-periode-empty={p.periode} hidden={heeftMatchen}>
+            Nog geen gespeelde wedstrijden in deze periode.
+          </p>
         </article>
       </div>
     );
