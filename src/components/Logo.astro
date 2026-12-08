@@ -1,0 +1,81 @@
+---
+interface Props {
+  withText?: boolean;
+  size?: number;
+}
+
+const { withText = true, size = 34 } = Astro.props;
+---
+
+<span class="brand-logo">
+  <img
+    src="/logo-embleem.png"
+    alt="Voetbalscores Antwerpen logo"
+    width={size}
+    height={size}
+    class="brand-logo-img"
+    style={`width: ${size}px; height: ${size}px;`}
+  />
+
+  {withText && (
+    <span class="brand-logo-copy">
+      <span class="brand-logo-title">
+        Voetbal<span class="brand-logo-accent">scores</span>
+      </span>
+      <span class="brand-logo-sub">Provinciaal Antwerpen</span>
+    </span>
+  )}
+</span>
+
+<style>
+  .brand-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.65rem;
+    line-height: 1.05;
+    user-select: none;
+  }
+
+  .brand-logo-img {
+    border-radius: 9px;
+    object-fit: cover;
+    border: 1px solid rgba(74, 222, 128, 0.35);
+    box-shadow: 0 0 12px rgba(34, 197, 94, 0.25);
+    flex-shrink: 0;
+  }
+
+  .brand-logo-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+  }
+
+  .brand-logo-title {
+    font-size: 1.02rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--text, #f8fafc);
+  }
+
+  .brand-logo-accent {
+    color: #4ade80;
+  }
+
+  .brand-logo-sub {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted, #94a3b8);
+  }
+
+  @media (max-width: 480px) {
+    .brand-logo-sub {
+      display: none;
+    }
+
+    .brand-logo-title {
+      font-size: 0.94rem;
+    }
+  }
+</style>
