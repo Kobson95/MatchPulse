@@ -1,16 +1,16 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
 import KrakerVanDeWeekCard from "../components/KrakerVanDeWeekCard.astro";
+import SponsorCard from "../components/SponsorCard.astro";
 import {
   vindAutomatischeKraker,
   type KrakerVanDeWeek,
 } from "../lib/kraker-van-de-week";
-import { ALLE_13_REEKSEN, maakReeksUrl } from "../lib/reeks-routing";
+import { ALLE_13_REEKSEN } from "../lib/reeks-routing";
 import {
   REEKSEN,
   STANDAARD_REEKS,
   loadVoetbalscoresData,
-  verrijkWedstrijdenMetSpeeldag,
 } from "../lib/sheets";
 
 interface HomeTeksten {
@@ -53,14 +53,6 @@ let actueleReeksen: string[] = Array.from(
       .filter(Boolean)
   )
 );
-
-let recenteWedstrijden: {
-  reeks: string;
-  datum: string;
-  thuis: string;
-  uit: string;
-  uitslag: string;
-}[] = [];
 
 let clubNamen: string[] = [];
 let krakerVanDeWeek: KrakerVanDeWeek | null = null;
@@ -139,20 +131,6 @@ try {
     }
 
     if (Array.isArray(data.wedstrijden)) {
-      const verrijkteWedstrijden = verrijkWedstrijdenMetSpeeldag(data.wedstrijden);
-
-      recenteWedstrijden = verrijkteWedstrijden
-        .filter((w) => w && w.gespeeld && w.goalsThuis !== null && w.goalsUit !== null)
-        .slice(-6)
-        .reverse()
-        .map((w) => ({
-          reeks: String(w.reeks || ""),
-          datum: String(w.datum || ""),
-          thuis: String(w.thuis || ""),
-          uit: String(w.uit || ""),
-          uitslag: `${w.goalsThuis} - ${w.goalsUit}`,
-        }));
-
       krakerVanDeWeek = vindAutomatischeKraker(
         Array.isArray(data.ploegen) ? data.ploegen : [],
         data.wedstrijden
@@ -175,7 +153,7 @@ try {
       padding: 1.35rem 0 2.6rem;
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
+      gap: 1.35rem;
     }
 
     .home-hero {
@@ -186,7 +164,7 @@ try {
         linear-gradient(155deg, rgba(20, 30, 51, 0.98), rgba(11, 18, 33, 0.98));
       border: 1px solid rgba(148, 163, 184, 0.16);
       border-radius: 22px;
-      padding: 1.85rem 1.9rem;
+      padding: 1.75rem 1.85rem;
       box-shadow:
         0 20px 44px -22px rgba(0, 0, 0, 0.7),
         inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -208,7 +186,7 @@ try {
       border: 1px solid rgba(74, 222, 128, 0.25);
       padding: 0.28rem 0.75rem;
       border-radius: 999px;
-      margin-bottom: 0.85rem;
+      margin-bottom: 0.8rem;
     }
 
     .home-badge-dot {
@@ -219,8 +197,8 @@ try {
     }
 
     .home-hero h1 {
-      margin: 0 0 0.65rem;
-      font-size: clamp(1.75rem, 4vw, 2.55rem);
+      margin: 0 0 0.6rem;
+      font-size: clamp(1.75rem, 4vw, 2.5rem);
       line-height: 1.12;
       letter-spacing: -0.025em;
       font-weight: 800;
@@ -229,8 +207,8 @@ try {
 
     .home-intro {
       margin: 0;
-      font-size: 0.96rem;
-      line-height: 1.6;
+      font-size: 0.95rem;
+      line-height: 1.58;
       color: var(--text-muted);
       max-width: 68ch;
     }
@@ -239,7 +217,7 @@ try {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.9rem;
-      margin-top: 1.45rem;
+      margin-top: 1.35rem;
     }
 
     .home-picker-box {
@@ -324,116 +302,11 @@ try {
       border-color: rgba(148, 163, 184, 0.35);
     }
 
-    .reeks-chips-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.45rem;
-      margin-top: 1.15rem;
-    }
-
-    .reeks-chip {
-      display: inline-flex;
-      align-items: center;
-      padding: 0.38rem 0.78rem;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.88);
-      border: 1px solid rgba(148, 163, 184, 0.16);
-      color: #cbd5e1;
-      font-size: 0.8rem;
-      font-weight: 600;
-      transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
-    }
-
-    .reeks-chip:hover {
-      color: #ffffff;
-      border-color: rgba(34, 197, 94, 0.5);
-      background: rgba(34, 197, 94, 0.12);
-    }
-
-    .section-head {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.85rem;
-    }
-
-    .section-head h2 {
-      margin: 0;
-      font-size: 1.12rem;
-      font-weight: 750;
-      letter-spacing: -0.015em;
-    }
-
-    .section-sub {
-      font-size: 0.83rem;
-      color: var(--text-muted);
-    }
-
-    .uitslagen-grid {
+    .spotlight-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.85rem;
-    }
-
-    .uitslag-card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 15px;
-      padding: 0.9rem 1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.55rem;
-      transition: border-color 0.15s ease, transform 0.12s ease;
-    }
-
-    .uitslag-card:hover {
-      border-color: rgba(34, 197, 94, 0.42);
-      transform: translateY(-1px);
-    }
-
-    .uitslag-meta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      font-size: 0.76rem;
-      color: #86efac;
-      font-weight: 650;
-    }
-
-    .uitslag-datum {
-      color: var(--text-muted);
-      font-weight: 500;
-    }
-
-    .uitslag-match {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.6rem;
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: #f8fafc;
-    }
-
-    .uitslag-teams {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .uitslag-score {
-      flex-shrink: 0;
-      padding: 0.22rem 0.6rem;
-      border-radius: 8px;
-      background: rgba(34, 197, 94, 0.14);
-      border: 1px solid rgba(34, 197, 94, 0.3);
-      color: #4ade80;
-      font-size: 0.82rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.95rem;
+      align-items: stretch;
     }
 
     .features-grid {
@@ -508,7 +381,7 @@ try {
 
     @media (max-width: 900px) {
       .home-quick-grid,
-      .uitslagen-grid,
+      .spotlight-grid,
       .features-grid {
         grid-template-columns: 1fr;
       }
@@ -564,41 +437,12 @@ try {
           <button type="submit" class="btn-primary-action">Clubpagina →</button>
         </form>
       </div>
-
-      <div class="reeks-chips-wrap" aria-label="Snelle keuze provinciale reeksen">
-        {actueleReeksen.map((reeksNaam) => (
-          <a href={maakReeksUrl(reeksNaam)} class="reeks-chip">
-            {reeksNaam}
-          </a>
-        ))}
-      </div>
     </section>
 
-    {krakerVanDeWeek && <KrakerVanDeWeekCard kraker={krakerVanDeWeek} />}
-
-    {recenteWedstrijden.length > 0 && (
-      <section>
-        <div class="section-head">
-          <h2>Recente uitslagen</h2>
-          <span class="section-sub">Tik op een uitslag om de reeks te openen</span>
-        </div>
-
-        <div class="uitslagen-grid">
-          {recenteWedstrijden.map((wed) => (
-            <a href={maakReeksUrl(wed.reeks)} class="uitslag-card">
-              <div class="uitslag-meta">
-                <span>{wed.reeks}</span>
-                {wed.datum && <span class="uitslag-datum">{wed.datum}</span>}
-              </div>
-              <div class="uitslag-match">
-                <span class="uitslag-teams">{wed.thuis} — {wed.uit}</span>
-                <span class="uitslag-score">{wed.uitslag}</span>
-              </div>
-            </a>
-          ))}
-        </div>
-      </section>
-    )}
+    <section class="spotlight-grid" aria-label="Uitgelicht op de homepage">
+      {krakerVanDeWeek && <KrakerVanDeWeekCard kraker={krakerVanDeWeek} />}
+      <SponsorCard isVoorbeeld={true} />
+    </section>
 
     <section class="features-grid" aria-label="Belangrijkste functies">
       <article class="feature-card">
