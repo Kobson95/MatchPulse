@@ -1,0 +1,271 @@
+---
+import { maakReeksUrl } from "../lib/reeks-routing";
+import type { KrakerVanDeWeek } from "../lib/kraker-van-de-week";
+
+interface Props {
+  kraker: KrakerVanDeWeek;
+}
+
+const { kraker } = Astro.props;
+const reeksHref = maakReeksUrl(kraker.reeks);
+---
+
+<section class="kraker-section" aria-label="Kraker van de week">
+  <div class="kraker-card">
+    <div class="kraker-top">
+      <div class="kraker-badges">
+        <span class="kraker-pill">Kraker van de week</span>
+        <span class="kraker-reeks-pill">{kraker.reeks}</span>
+        <span class="kraker-tag-pill">{kraker.tag}</span>
+      </div>
+
+      <span class="kraker-meta">
+        {kraker.speeldag > 0 ? `Speeldag ${kraker.speeldag}` : "Komende clash"}
+        {kraker.datum ? ` • ${kraker.datum}` : ""}
+      </span>
+    </div>
+
+    <p class="kraker-mini-zin">“{kraker.miniZin}”</p>
+
+    <div class="kraker-matchup">
+      <div class="kraker-team">
+        {kraker.thuisPositie && (
+          <span class="kraker-pos">#{kraker.thuisPositie}</span>
+        )}
+        <span class="kraker-team-naam">{kraker.thuis}</span>
+        {kraker.thuisPunten !== null && (
+          <span class="kraker-ptn">{kraker.thuisPunten} pt</span>
+        )}
+      </div>
+
+      <div class="kraker-center">
+        {kraker.gespeeld && kraker.uitslag ? (
+          <span class="kraker-score">{kraker.uitslag}</span>
+        ) : (
+          <span class="kraker-vs">VS</span>
+        )}
+      </div>
+
+      <div class="kraker-team kraker-team--uit">
+        {kraker.uitPositie && (
+          <span class="kraker-pos">#{kraker.uitPositie}</span>
+        )}
+        <span class="kraker-team-naam">{kraker.uit}</span>
+        {kraker.uitPunten !== null && (
+          <span class="kraker-ptn">{kraker.uitPunten} pt</span>
+        )}
+      </div>
+    </div>
+
+    <div class="kraker-footer">
+      <span class="kraker-status-note">
+        {kraker.gespeeld
+          ? "Eindstand verwerkt in het klassement"
+          : "Automatisch geselecteerd op basis van de top 3 in de stand"}
+      </span>
+      <a href={reeksHref} class="kraker-cta">
+        Bekijk reeks & stand →
+      </a>
+    </div>
+  </div>
+</section>
+
+<style>
+  .kraker-card {
+    position: relative;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 88% 15%, rgba(34, 197, 94, 0.16), transparent 45%),
+      linear-gradient(145deg, rgba(16, 26, 46, 0.98), rgba(10, 17, 31, 0.98));
+    border: 1px solid rgba(74, 222, 128, 0.28);
+    border-radius: 18px;
+    padding: 1.25rem 1.35rem;
+    box-shadow: 0 16px 34px -22px rgba(0, 0, 0, 0.75);
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .kraker-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .kraker-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .kraker-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.24rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(74, 222, 128, 0.35);
+    color: #4ade80;
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .kraker-reeks-pill,
+  .kraker-tag-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.6rem;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.1);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    color: #e2e8f0;
+    font-size: 0.75rem;
+    font-weight: 650;
+  }
+
+  .kraker-tag-pill {
+    color: #86efac;
+  }
+
+  .kraker-meta {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .kraker-mini-zin {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 650;
+    color: #e2e8f0;
+  }
+
+  .kraker-matchup {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 0.9rem;
+    background: rgba(7, 11, 20, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.14);
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+  }
+
+  .kraker-team {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+  }
+
+  .kraker-team--uit {
+    justify-content: flex-end;
+    text-align: right;
+  }
+
+  .kraker-pos {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.18rem 0.48rem;
+    border-radius: 7px;
+    background: rgba(34, 197, 94, 0.16);
+    border: 1px solid rgba(74, 222, 128, 0.3);
+    color: #4ade80;
+    font-size: 0.76rem;
+    font-weight: 800;
+  }
+
+  .kraker-team-naam {
+    font-size: 1rem;
+    font-weight: 800;
+    color: #f8fafc;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .kraker-ptn {
+    flex-shrink: 0;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  .kraker-center {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .kraker-vs {
+    padding: 0.25rem 0.6rem;
+    border-radius: 8px;
+    background: rgba(148, 163, 184, 0.12);
+    color: #cbd5e1;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+  }
+
+  .kraker-score {
+    padding: 0.28rem 0.72rem;
+    border-radius: 9px;
+    background: rgba(34, 197, 94, 0.18);
+    border: 1px solid rgba(74, 222, 128, 0.38);
+    color: #4ade80;
+    font-size: 0.92rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kraker-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+  }
+
+  .kraker-status-note {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .kraker-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.84rem;
+    font-weight: 800;
+    color: #4ade80;
+    transition: color 0.15s ease, transform 0.12s ease;
+  }
+
+  .kraker-cta:hover {
+    color: #86efac;
+    transform: translateX(2px);
+  }
+
+  @media (max-width: 720px) {
+    .kraker-matchup {
+      grid-template-columns: 1fr;
+      gap: 0.6rem;
+    }
+
+    .kraker-team--uit {
+      justify-content: flex-start;
+      text-align: left;
+    }
+
+    .kraker-center {
+      justify-content: flex-start;
+    }
+  }
+</style>
