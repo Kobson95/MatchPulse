@@ -1,0 +1,221 @@
+---
+interface Props {
+  naam?: string;
+  subtitel?: string;
+  beschrijving?: string;
+  logoSrc?: string;
+  websiteUrl?: string;
+  ctaLabel?: string;
+  contactUrl?: string;
+  isVoorbeeld?: boolean;
+}
+
+const {
+  naam = "Uw bedrijf hier als sponsor?",
+  subtitel = "Regio Antwerpen • Provinciaal voetbal",
+  beschrijving = "Zet uw merk in de kijker bij spelers, trainers en supporters uit de Antwerpse provinciale reeksen — op mobiel én desktop.",
+  logoSrc = "/logo-embleem.png",
+  websiteUrl = "",
+  ctaLabel = "Bekijk sponsorplek",
+  contactUrl = "/basisinfo",
+  isVoorbeeld = true,
+} = Astro.props;
+
+const heeftExterneLink = Boolean(websiteUrl && websiteUrl.trim().length > 0);
+const actieHref = heeftExterneLink ? websiteUrl.trim() : contactUrl;
+const actieTekst = heeftExterneLink ? ctaLabel : "Meer info & contact →";
+---
+
+<aside class="sponsor-card" aria-label="Sponsor in de kijker">
+  <div class="sponsor-top">
+    <div class="sponsor-badges">
+      <span class="sponsor-pill">Sponsor in de kijker</span>
+      {isVoorbeeld && <span class="sponsor-voorbeeld-pill">Voorbeeldplek</span>}
+    </div>
+    <span class="sponsor-meta">Partneroptie</span>
+  </div>
+
+  <div class="sponsor-body">
+    <div class="sponsor-logo-box">
+      <img
+        src={logoSrc}
+        alt={`Logo of embleem voor ${naam}`}
+        width={48}
+        height={48}
+        class="sponsor-logo-img"
+      />
+    </div>
+
+    <div class="sponsor-copy">
+      <h2 class="sponsor-title">{naam}</h2>
+      <p class="sponsor-sub">{subtitel}</p>
+      <p class="sponsor-desc">{beschrijving}</p>
+    </div>
+  </div>
+
+  <div class="sponsor-footer">
+    <span class="sponsor-note">
+      {isVoorbeeld
+        ? "Beschikbare partnerplek op de homepage"
+        : "Officiële partner van Voetbalscores Antwerpen"}
+    </span>
+
+    {heeftExterneLink ? (
+      <a
+        href={actieHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="sponsor-cta"
+      >
+        {actieTekst} ↗
+      </a>
+    ) : (
+      <a href={actieHref} class="sponsor-cta">
+        {actieTekst}
+      </a>
+    )}
+  </div>
+</aside>
+
+<style>
+  .sponsor-card {
+    background:
+      radial-gradient(circle at 90% 12%, rgba(34, 197, 94, 0.11), transparent 45%),
+      linear-gradient(150deg, rgba(15, 23, 42, 0.98), rgba(9, 15, 28, 0.98));
+    border: 1px dashed rgba(148, 163, 184, 0.34);
+    border-radius: 18px;
+    padding: 1.15rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.85rem;
+    height: 100%;
+  }
+
+  .sponsor-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+  }
+
+  .sponsor-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+
+  .sponsor-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.22rem 0.62rem;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.14);
+    border: 1px solid rgba(74, 222, 128, 0.28);
+    color: #86efac;
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+
+  .sponsor-voorbeeld-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.12);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    color: #cbd5e1;
+    font-size: 0.72rem;
+    font-weight: 650;
+  }
+
+  .sponsor-meta {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .sponsor-body {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.85rem;
+  }
+
+  .sponsor-logo-box {
+    width: 54px;
+    height: 54px;
+    border-radius: 13px;
+    background: rgba(8, 13, 25, 0.85);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .sponsor-logo-img {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    border-radius: 8px;
+  }
+
+  .sponsor-copy {
+    min-width: 0;
+  }
+
+  .sponsor-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: #f8fafc;
+    line-height: 1.25;
+  }
+
+  .sponsor-sub {
+    margin: 0.2rem 0 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 650;
+    color: #86efac;
+  }
+
+  .sponsor-desc {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  .sponsor-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding-top: 0.25rem;
+  }
+
+  .sponsor-note {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+  }
+
+  .sponsor-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #4ade80;
+    transition: color 0.15s ease, transform 0.12s ease;
+  }
+
+  .sponsor-cta:hover {
+    color: #86efac;
+    transform: translateX(2px);
+  }
+</style>
