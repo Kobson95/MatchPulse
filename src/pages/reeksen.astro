@@ -888,8 +888,42 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
     }
 
     @media (max-width: 640px) {
+      .reeksen-header {
+        padding-top: 0.85rem;
+        padding-bottom: 0.45rem;
+      }
+
       .reeksen-banner {
-        padding: 1.15rem 1.1rem;
+        padding: 1rem 1rem;
+        border-radius: 16px;
+        gap: 0.75rem;
+      }
+
+      .reeksen-sub {
+        font-size: 0.84rem;
+      }
+
+      .reeksen-tabs,
+      .periode-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 0.2rem;
+        margin: 0.75rem 0 0.85rem;
+      }
+
+      .reeksen-tabs::-webkit-scrollbar,
+      .periode-tabs::-webkit-scrollbar {
+        display: none;
+      }
+
+      .tab-btn,
+      .periode-tab {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        padding: 0.46rem 0.82rem;
+        font-size: 0.8rem;
       }
 
       .sd-card,
@@ -899,10 +933,36 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
         border-radius: 15px;
       }
 
+      .sd-strip {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 0.25rem;
+        margin-bottom: 0.75rem;
+      }
+
+      .sd-strip::-webkit-scrollbar {
+        display: none;
+      }
+
+      .sd-num-btn {
+        flex: 0 0 auto;
+        min-width: 1.85rem;
+        height: 1.75rem;
+        font-size: 0.75rem;
+      }
+
       .sd-match-row {
-        gap: 0.45rem;
-        font-size: 0.83rem;
-        padding: 0.58rem 0.25rem;
+        gap: 0.35rem;
+        font-size: 0.78rem;
+        padding: 0.56rem 0.15rem;
+      }
+
+      .sd-score-pill {
+        min-width: 3.75rem;
+        padding: 0.22rem 0.48rem;
+        font-size: 0.76rem;
       }
     }
   </style>
