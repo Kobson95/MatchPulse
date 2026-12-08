@@ -2,7 +2,8 @@
 export interface PloegRij {
   rang: number;
   ploeg: string;
-  g: number;
+  gespeeld?: number;
+  g?: number;
   w: number;
   gl: number;
   v: number;
@@ -58,8 +59,8 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
     <table class="st-table">
       <thead>
         <tr>
-          <th class="st-col-num">#</th>
-          <th class="st-col-team">Ploeg</th>
+          <th class="st-col-num st-sticky-rank">#</th>
+          <th class="st-col-team st-sticky-team" title="Ploeg">Ploeg</th>
           <th class="st-col-num" title="Gespeeld">G</th>
           <th class="st-col-num" title="Gewonnen">W</th>
           <th class="st-col-num" title="Gelijk">GL</th>
@@ -76,24 +77,25 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
           const slug = slugifyPloeg(rij.ploeg);
           const vorm = getVormVoorPloeg(rij.ploeg);
           const isLeader = rij.rang === 1;
+          const gespeeldWaarde = rij.gespeeld ?? rij.g ?? 0;
           const dsFormatted = rij.ds > 0 ? `+${rij.ds}` : String(rij.ds);
           return (
             <tr class={isLeader ? "is-leader" : ""}>
-              <td class="st-col-num">
+              <td class="st-col-num st-sticky-rank">
                 <span class={isLeader ? "st-rang-pill is-top" : "st-rang-pill"}>
                   {rij.rang}
                 </span>
               </td>
-              <td class="st-col-team">
+              <td class="st-col-team st-sticky-team">
                 {slug ? (
-                  <a href={`/clubs/${encodeURIComponent(slug)}`} class="st-club-link">
+                  <a href={`/clubs/${encodeURIComponent(slug)}`} class="st-club-link" title={rij.ploeg}>
                     {rij.ploeg}
                   </a>
                 ) : (
-                  <span class="st-club-naam">{rij.ploeg}</span>
+                  <span class="st-club-naam" title={rij.ploeg}>{rij.ploeg}</span>
                 )}
               </td>
-              <td class="st-col-num">{rij.g}</td>
+              <td class="st-col-num">{gespeeldWaarde}</td>
               <td class="st-col-num st-col-w">{rij.w}</td>
               <td class="st-col-num st-col-gl">{rij.gl}</td>
               <td class="st-col-num st-col-v">{rij.v}</td>
@@ -215,6 +217,7 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
     text-align: left;
     border-bottom: 1px solid rgba(148, 163, 184, 0.16);
     white-space: nowrap;
+    background: #10192d;
   }
 
   :global(.st-table tbody tr) {
@@ -239,6 +242,11 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
     text-align: left;
     vertical-align: middle;
     color: #e2e8f0;
+    background: #0d1526;
+  }
+
+  :global(.st-table tbody tr.is-leader td) {
+    background: #101d2b;
   }
 
   :global(.st-table tbody tr:last-child td) {
@@ -397,9 +405,55 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
       border-radius: 15px;
     }
 
+    .st-head h2 {
+      font-size: 0.98rem;
+    }
+
+    .st-table {
+      font-size: 0.8rem;
+    }
+
     :global(.st-table thead th),
     :global(.st-table tbody td) {
-      padding: 0.54rem 0.45rem;
+      padding: 0.52rem 0.42rem;
+    }
+
+    :global(.st-col-team) {
+      min-width: 126px;
+      max-width: 145px;
+    }
+
+    :global(.st-club-link),
+    :global(.st-club-naam) {
+      display: block;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    :global(.st-sticky-rank) {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+    }
+
+    :global(.st-sticky-team) {
+      position: sticky;
+      left: 2.25rem;
+      z-index: 2;
+      box-shadow: 6px 0 10px -8px rgba(0, 0, 0, 0.85);
+    }
+
+    :global(.st-vorm-badge) {
+      width: 1.25rem;
+      height: 1.25rem;
+      font-size: 0.68rem;
+    }
+
+    :global(.st-pts-badge) {
+      min-width: 1.95rem;
+      padding: 0.2rem 0.45rem;
+      font-size: 0.78rem;
     }
   }
 </style>
