@@ -6,7 +6,7 @@ import {
   vindAutomatischeKraker,
   type KrakerVanDeWeek,
 } from "../lib/kraker-van-de-week";
-import { ALLE_13_REEKSEN } from "../lib/reeks-routing";
+import { ALLE_13_REEKSEN, maakClubUrl } from "../lib/reeks-routing";
 import {
   REEKSEN,
   STANDAARD_REEKS,
@@ -80,12 +80,13 @@ function leesSleutelWaardeUitRecords(records: unknown): Record<string, string> {
       ["sleutel", "key", "veld", "naam", "label"].includes(k.toLowerCase().trim())
     );
     const waardeEntry = entries.find(([k]) =>
-      ["waarde", "value", "tekst", "inhoud"].includes(k.toLowerCase().trim())
+      ["waarde", "value", "tekst", "inhoud", "content"].includes(k.toLowerCase().trim())
     );
 
     const sleutel = String(sleutelEntry?.[1] ?? entries[0]?.[1] ?? "")
       .trim()
-      .toLowerCase();
+      .toLowerCase()
+      .replace(/\s+/g, "_");
     const waarde = String(waardeEntry?.[1] ?? entries[1]?.[1] ?? "").trim();
 
     if (sleutel && waarde) {
@@ -109,11 +110,23 @@ try {
     }
 
     const anyData = data as Record<string, unknown>;
-    const rawHome =
-      leesSleutelWaardeUitRecords(anyData.homeTeksten) ||
-      leesSleutelWaardeUitRecords(anyData.home) ||
-      leesSleutelWaardeUitRecords(anyData.teksten) ||
-      {};
+    const kvFromMap =
+      anyData.homepageTeksten && typeof anyData.homepageTeksten === "object"
+        ? Object.fromEntries(
+            Object.entries(anyData.homepageTeksten as Record<string, unknown>).map(([k, v]) => [
+              String(k).trim().toLowerCase().replace(/\s+/g, "_"),
+              String(v ?? "").trim(),
+            ])
+          )
+        : {};
+
+    const rawHome = {
+      ...leesSleutelWaardeUitRecords(anyData.homepage),
+      ...leesSleutelWaardeUitRecords(anyData.homeTeksten),
+      ...leesSleutelWaardeUitRecords(anyData.home),
+      ...leesSleutelWaardeUitRecords(anyData.teksten),
+      ...kvFromMap,
+    };
 
     (Object.keys(standaardTeksten) as (keyof HomeTeksten)[]).forEach((sleutel) => {
       if (rawHome[sleutel]) {
@@ -140,6 +153,10 @@ try {
 } catch {
   // Val netjes terug op standaardwaarden als het sheet tijdelijk niet bereikbaar is
 }
+
+const clubSlugMap: Record<string, string> = Object.fromEntries(
+  clubNamen.map((naam) => [naam.toLowerCase(), maakClubUrl(naam)])
+);
 ---
 
 <BaseLayout
@@ -478,7 +495,7 @@ try {
     </section>
   </div>
 
-  <script is:inline>
+  <script is:inline define:vars={{ clubSlugMap }}>
     (function () {
       const STORAGE_KEY = "voetbalscores_last_reeks";
 
@@ -517,7 +534,13 @@ try {
       if (clubForm && clubInput) {
         clubForm.addEventListener("submit", (event) => {
           event.preventDefault();
-          const slug = slugifyClient(clubInput.value);
+          const raw = String(clubInput.value || "").trim();
+          const bekendeUrl = clubSlugMap && clubSlugMap[raw.toLowerCase()];
+          if (bekendeUrl) {
+            window.location.href = bekendeUrl;
+            return;
+          }
+          const slug = slugifyClient(raw);
           if (!slug) {
             clubInput.focus();
             return;
