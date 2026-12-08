@@ -56,6 +56,24 @@ export const SHEET_URLS: SheetUrls = {
   homepage: `${CSV_BASE_PUB_URL}?gid=1211506140&single=true&output=csv`,
 };
 
+function slugifyReeksVergelijk(naam: string): string {
+  return String(naam || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\b(\d+)(de|ste|e)\b/g, "$1e")
+    .replace(/\bantwerpen\b/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function parseSpeeldagKolom(raw: string): number {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  if (!digits) return 0;
+  const num = parseInt(digits, 10);
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
 function parseCsvRows(csvText: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -226,9 +244,17 @@ export function verrijkWedstrijdenMetSpeeldag(
         pickField(r, ["goals uit", "uitscore", "goals_uit"], "")
       );
 
+      const explicieteSpeeldag = parseSpeeldagKolom(
+        pickField(r, ["speeldag", "speeldag nr", "ronde", "matchday"], "")
+      );
       const speeldagLijst = datumsPerReeks.get(reeks) ?? [];
       const speeldagIndex = speeldagLijst.indexOf(datum);
-      const speeldag = speeldagIndex >= 0 ? speeldagIndex + 1 : 0;
+      const speeldag =
+        explicieteSpeeldag > 0
+          ? explicieteSpeeldag
+          : speeldagIndex >= 0
+            ? speeldagIndex + 1
+            : 0;
 
       return {
         reeks,
@@ -249,15 +275,14 @@ export function filterByReeks(
   selectedReeks: string,
   type: "ploegen" | "wedstrijden" | "kaarten" | "topschutters" = "ploegen"
 ): Record<string, string>[] {
-  const target = selectedReeks.trim().toLowerCase();
-  const standaard = STANDAARD_REEKS.toLowerCase();
+  const targetSlug = slugifyReeksVergelijk(selectedReeks);
+  const standaardSlug = slugifyReeksVergelijk(STANDAARD_REEKS);
 
   const filtered = records.filter((record) => {
-    const rowReeks = pickField(record, ["reeks", "divisie", "competitie"], "")
-      .trim()
-      .toLowerCase();
+    const rowReeks = pickField(record, ["reeks", "divisie", "competitie"], "").trim();
+    const rowSlug = slugifyReeksVergelijk(rowReeks);
 
-    const matchesReeks = rowReeks ? rowReeks === target : target === standaard;
+    const matchesReeks = rowSlug ? rowSlug === targetSlug : targetSlug === standaardSlug;
     if (!matchesReeks) return false;
 
     if (type === "ploegen") {
