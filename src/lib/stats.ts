@@ -50,11 +50,18 @@ export interface PeriodeKlassement {
   doorgeschovenTicketNaar: string | null;
 }
 
+function sleutelNaam(naam: string): string {
+  return String(naam || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 // Bouwt een snelle opzoekkaart op naam (case-insensitive) naar clubcoördinaten
 export function bouwPloegenMap(ploegen: PloegCoords[]): Map<string, PloegCoords> {
   const map = new Map<string, PloegCoords>();
   for (const p of ploegen) {
-    const key = p.naam.trim().toLowerCase();
+    const key = sleutelNaam(p.naam);
     if (key && !map.has(key)) {
       map.set(key, p);
     }
@@ -100,8 +107,8 @@ export function controleerDerby(
   ploegenMap: Map<string, PloegCoords>,
   drempelKm = 8
 ): DerbyInfo {
-  const thuis = ploegenMap.get(thuisNaam.trim().toLowerCase());
-  const uit = ploegenMap.get(uitNaam.trim().toLowerCase());
+  const thuis = ploegenMap.get(sleutelNaam(thuisNaam));
+  const uit = ploegenMap.get(sleutelNaam(uitNaam));
   const km = berekenAfstandKm(thuis, uit);
 
   return {
@@ -139,18 +146,18 @@ export function berekenKilometervreter(
   ploegenMap: Map<string, PloegCoords>,
   wedstrijden: VerrijkteWedstrijd[]
 ): KilometervreterStat {
-  const targetKey = ploegNaam.trim().toLowerCase();
+  const targetKey = sleutelNaam(ploegNaam);
   const eigenPloeg = ploegenMap.get(targetKey);
 
   const uitWedstrijden = wedstrijden.filter(
-    (w) => w.uit.trim().toLowerCase() === targetKey
+    (w) => sleutelNaam(w.uit) === targetKey
   );
 
   const ritten: VerplaatsingRit[] = [];
   let totaalEnkelKm = 0;
 
   for (const w of uitWedstrijden) {
-    const tegenstanderPloeg = ploegenMap.get(w.thuis.trim().toLowerCase());
+    const tegenstanderPloeg = ploegenMap.get(sleutelNaam(w.thuis));
     const kmEnkel = berekenAfstandKm(eigenPloeg, tegenstanderPloeg);
     if (kmEnkel === null) continue;
 
@@ -211,10 +218,11 @@ export function berekenKlassementVoorPeriode(
   const tabel = new Map<string, KlassementRij>();
 
   const getOfMaak = (naam: string): KlassementRij => {
-    const key = naam.trim();
+    const schoonNaam = String(naam || "").replace(/\s+/g, " ").trim();
+    const key = sleutelNaam(schoonNaam);
     if (!tabel.has(key)) {
       tabel.set(key, {
-        ploeg: key,
+        ploeg: schoonNaam,
         gespeeld: 0,
         winst: 0,
         gelijk: 0,
@@ -286,11 +294,7 @@ export function berekenPeriodetitels(
   );
 
   const standaardSpeeldagen =
-    aantalPloegen === 15
-      ? 30
-      : aantalPloegen && aantalPloegen > 1
-      ? (aantalPloegen - 1) * 2
-      : 30;
+    aantalPloegen && aantalPloegen > 1 ? (aantalPloegen - 1) * 2 : 30;
 
   const maxDag = Math.max(standaardSpeeldagen, hoogsteSpeeldagInData);
 
@@ -353,11 +357,14 @@ export function berekenPeriodetitels(
 
     let doorgeschovenTicketNaar: string | null = null;
     if (winnaar) {
-      if (reedsToegekend.has(winnaar)) {
-        const vervanger = klassement.find((r) => !reedsToegekend.has(r.ploeg));
+      const winnaarKey = sleutelNaam(winnaar);
+      if (reedsToegekend.has(winnaarKey)) {
+        const vervanger = klassement.find(
+          (r) => !reedsToegekend.has(sleutelNaam(r.ploeg))
+        );
         doorgeschovenTicketNaar = vervanger ? vervanger.ploeg : null;
       } else {
-        reedsToegekend.add(winnaar);
+        reedsToegekend.add(winnaarKey);
       }
     }
 
