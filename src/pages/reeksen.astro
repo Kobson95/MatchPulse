@@ -21,45 +21,7 @@ import {
   verrijkWedstrijdenMetSpeeldag,
   type VerrijkteWedstrijd,
 } from "../lib/sheets";
-import type { PeriodeKlassement } from "../lib/stats";
-
-function bouwPeriodesLeeg(): PeriodeKlassement[] {
-  return [
-    {
-      periode: 1,
-      titel: "Periode 1",
-      rangeLabel: "Speeldag 1 – 10",
-      minSpeeldag: 1,
-      maxSpeeldag: 10,
-      periodeAfgerond: false,
-      klassement: [],
-      winnaar: null,
-      doorgeschovenTicketNaar: null,
-    },
-    {
-      periode: 2,
-      titel: "Periode 2",
-      rangeLabel: "Speeldag 11 – 20",
-      minSpeeldag: 11,
-      maxSpeeldag: 20,
-      periodeAfgerond: false,
-      klassement: [],
-      winnaar: null,
-      doorgeschovenTicketNaar: null,
-    },
-    {
-      periode: 3,
-      titel: "Periode 3",
-      rangeLabel: "Speeldag 21 – 30",
-      minSpeeldag: 21,
-      maxSpeeldag: 30,
-      periodeAfgerond: false,
-      klassement: [],
-      winnaar: null,
-      doorgeschovenTicketNaar: null,
-    },
-  ];
-}
+import { berekenPeriodetitels, type PeriodeKlassement } from "../lib/stats";
 
 function slugifyServer(naam: string): string {
   return String(naam || "")
@@ -165,11 +127,10 @@ const standenInReeks: PloegRij[] = gekozenPloegen.map((rij, idx) => {
   return {
     rang: idx + 1,
     ploeg,
-    slug: slugifyServer(ploeg),
     gespeeld: gs,
-    gewonnen: w,
-    gelijk: gl,
-    verloren: v,
+    w,
+    gl,
+    v,
     dv,
     dt,
     ds,
@@ -179,12 +140,13 @@ const standenInReeks: PloegRij[] = gekozenPloegen.map((rij, idx) => {
 
 const vormPerPloegInReeks: Record<string, StandenVormItem[]> = {};
 for (const stand of standenInReeks) {
-  if (!stand.slug) continue;
+  const standSlug = slugifyServer(stand.ploeg);
+  if (!standSlug) continue;
   const items: StandenVormItem[] = [];
   for (const w of verrijkteWedstrijden) {
     if (!w.gespeeld || w.goalsThuis === null || w.goalsUit === null) continue;
-    const isThuis = slugifyServer(w.thuis) === stand.slug;
-    const isUit = slugifyServer(w.uit) === stand.slug;
+    const isThuis = slugifyServer(w.thuis) === standSlug;
+    const isUit = slugifyServer(w.uit) === standSlug;
     if (!isThuis && !isUit) continue;
     const eigen = isThuis ? w.goalsThuis : w.goalsUit;
     const tegen = isThuis ? w.goalsUit : w.goalsThuis;
@@ -197,7 +159,7 @@ for (const stand of standenInReeks) {
       uitslag: `${w.goalsThuis} - ${w.goalsUit}`,
     });
   }
-  vormPerPloegInReeks[stand.slug] = items.slice(-5);
+  vormPerPloegInReeks[standSlug] = items.slice(-5);
 }
 
 const gekozenKaarten = filterByReeks(kaartenRowsAll, startReeksLabel, "kaarten");
@@ -253,7 +215,10 @@ const gekozenTopschutters = [...filterByReeks(topschuttersRowsAll, startReeksLab
     toNumber(pickField(a, ["goals", "doelpunten", "treffers", "aantal"], "0"), 0)
 );
 
-const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
+const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
+  verrijkteWedstrijden,
+  standenInReeks.length
+);
 ---
 
 <BaseLayout
@@ -2325,6 +2290,17 @@ const periodesInReeks: PeriodeKlassement[] = bouwPeriodesLeeg();
             doorschuifWrap.innerHTML = ticketNaar
               ? `<div class="periode-doorschuif">🎟️ Eindrondeticket schuift door naar <strong>${escapeHtml(ticketNaar)}</strong></div>`
               : "";
+          }
+
+          const heeftGespeeldInPeriode = klassement.some((r) => r.gespeeld > 0);
+          const tableWrap = panel.querySelector("[data-periode-table-wrap]");
+          const emptyEl = panel.querySelector(`[data-periode-empty="${v.periode}"]`);
+
+          if (tableWrap) {
+            tableWrap.hidden = !heeftGespeeldInPeriode;
+          }
+          if (emptyEl) {
+            emptyEl.hidden = heeftGespeeldInPeriode;
           }
 
           const tbody = panel.querySelector(`[data-periode-tbody="${v.periode}"]`);
