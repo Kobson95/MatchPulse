@@ -845,6 +845,37 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
       border-bottom: none;
     }
 
+    .ts-row-hidden {
+      display: none;
+    }
+
+    .ts-more-wrap {
+      margin-top: 0.8rem;
+      display: flex;
+      justify-content: center;
+    }
+
+    .ts-more-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.45rem 0.95rem;
+      border-radius: 999px;
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      background: rgba(34, 197, 94, 0.12);
+      color: #86efac;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .ts-more-btn:hover {
+      background: rgba(34, 197, 94, 0.22);
+      border-color: rgba(74, 222, 128, 0.55);
+      color: #f8fafc;
+    }
+
     .empty-state {
       color: var(--text-muted);
       font-size: 0.88rem;
@@ -1077,7 +1108,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         </div>
 
         <div id="panel-topschutters" class="tab-panel" role="tabpanel" hidden>
-          <div class="extra-card">
+          <div class="extra-card" data-topschutters-card data-topschutters-limit="10">
             <h2>Topschutters — <span data-topschutters-reeks-label>{startReeksLabel}</span></h2>
             <div style="overflow-x: auto;">
               <table class="extra-table">
@@ -1092,7 +1123,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
                 <tbody data-topschutters-body>
                   {gekozenTopschutters.length > 0 ? (
                     gekozenTopschutters.map((rij, idx) => (
-                      <tr>
+                      <tr class:list={["ts-row", { "ts-row-hidden": idx >= 10 }]}>
                         <td>{idx + 1}</td>
                         <td><strong>{pickField(rij, ["speler", "naam", "player"], "—")}</strong></td>
                         <td>{pickField(rij, ["ploeg", "team", "club", "vereniging"], "—")}</td>
@@ -1108,6 +1139,17 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
                   )}
                 </tbody>
               </table>
+            </div>
+
+            <div class="ts-more-wrap" data-topschutters-more-wrap hidden>
+              <button
+                type="button"
+                class="ts-more-btn"
+                data-topschutters-toggle
+                aria-expanded="false"
+              >
+                Meer
+              </button>
             </div>
           </div>
         </div>
@@ -1191,6 +1233,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
       const STORAGE_KEY = "voetbalscores_last_reeks";
       const CACHE_KEY = "voetbalscores_csv_cache_v1";
       const CACHE_TTL_MS = 5 * 60 * 1000;
+      const TOPSCHUTTERS_LIMIT = 10;
 
       const MAANDEN_NL = {
         januari: 0,
@@ -1240,6 +1283,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
       let actueleSpeeldagNr = null;
       let actieveWedstrijdenFilter = "alle";
       let actieveWedstrijdenReeksLabel = startReeksLabel;
+      let topschuttersUitgeklapt = false;
 
       function leesCache() {
         if (memCache && Date.now() - memCache.ts < CACHE_TTL_MS) {
@@ -1626,6 +1670,38 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
           });
         }
         return filtered;
+      }
+
+      function pasTopschuttersLimietToe() {
+        const card = document.querySelector("[data-topschutters-card]");
+        const tbody = document.querySelector("[data-topschutters-body]");
+        const wrap = document.querySelector("[data-topschutters-more-wrap]");
+        const btn = document.querySelector("[data-topschutters-toggle]");
+        if (!card || !tbody || !wrap || !btn) return;
+
+        const limit = Number(card.getAttribute("data-topschutters-limit") || TOPSCHUTTERS_LIMIT);
+        const rows = Array.from(tbody.querySelectorAll("tr.ts-row"));
+        const heeftMeerDanLimiet = rows.length > limit;
+
+        if (!heeftMeerDanLimiet) {
+          topschuttersUitgeklapt = false;
+          wrap.hidden = true;
+          btn.setAttribute("aria-expanded", "false");
+          rows.forEach((row) => row.classList.remove("ts-row-hidden"));
+          return;
+        }
+
+        wrap.hidden = false;
+        rows.forEach((row, idx) => {
+          const verberg = !topschuttersUitgeklapt && idx >= limit;
+          row.classList.toggle("ts-row-hidden", verberg);
+        });
+
+        const extraAantal = rows.length - limit;
+        btn.setAttribute("aria-expanded", String(topschuttersUitgeklapt));
+        btn.textContent = topschuttersUitgeklapt
+          ? "Minder"
+          : `Meer (${extraAantal})`;
       }
 
       function rebuildPloegKaartenUI(ploegenRows, kaartenRows) {
@@ -2073,6 +2149,12 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         const target = event.target;
         if (!target) return;
 
+        if (target.closest("[data-topschutters-toggle]")) {
+          topschuttersUitgeklapt = !topschuttersUitgeklapt;
+          pasTopschuttersLimietToe();
+          return;
+        }
+
         const knop = target.closest("[data-speeldag-knop]");
         if (knop) {
           const nr = Number(knop.getAttribute("data-speeldag-knop"));
@@ -2413,7 +2495,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
             topschuttersRows.length > 0
               ? topschuttersRows
                   .map(
-                    (rij, idx) => `<tr>
+                    (rij, idx) => `<tr class="ts-row">
                       <td>${idx + 1}</td>
                       <td><strong>${escapeHtml(pickFieldClient(rij, ["speler", "naam", "player"], "—"))}</strong></td>
                       <td>${escapeHtml(pickFieldClient(rij, ["ploeg", "team", "club", "vereniging"], "—"))}</td>
@@ -2423,6 +2505,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
                   .join("")
               : `<tr><td colspan="4" class="empty-state">Nog geen topschutters beschikbaar voor deze reeks.</td></tr>`;
         }
+        pasTopschuttersLimietToe();
 
         updatePeriodesClient(ploegenRows, wedstrijdenVerrijkt);
       }
@@ -2515,6 +2598,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
       }
 
       async function laadGekozenReeks() {
+        topschuttersUitgeklapt = false;
         const doelReeks = bepaalDoelReeks();
         pasLabelsDirectToe(doelReeks);
 
@@ -2554,6 +2638,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
       const selectEl = document.getElementById("reeks-select");
       if (selectEl) {
         selectEl.addEventListener("change", () => {
+          topschuttersUitgeklapt = false;
           const gekozen = losReeksNaamOp(selectEl.value);
           const nextSlug = slugifyClient(gekozen);
           try {
@@ -2603,3 +2688,4 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
     })();
   </script>
 </BaseLayout>
+```[cite: 5]
