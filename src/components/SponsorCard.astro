@@ -17,7 +17,7 @@ const {
   logoSrc = "/logo-embleem.png",
   websiteUrl = "",
   ctaLabel = "Bezoek website",
-  contactUrl = "/basisinfo",
+  contactUrl = "mailto:contact@voetbalscores.be?subject=Sponsoraanvraag%20-%20voetbalscores.be",
   isVoorbeeld = true,
 } = Astro.props;
 
@@ -27,7 +27,11 @@ function maakVeiligeLink(raw: string, fallback: string): string {
   if (schoon.startsWith("/")) return schoon;
   try {
     const parsed = new URL(schoon);
-    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+    if (
+      parsed.protocol === "https:" ||
+      parsed.protocol === "http:" ||
+      parsed.protocol === "mailto:"
+    ) {
       return parsed.toString();
     }
   } catch {
@@ -38,7 +42,10 @@ function maakVeiligeLink(raw: string, fallback: string): string {
 
 const veiligeWebsiteUrl = websiteUrl.trim() ? maakVeiligeLink(websiteUrl, "") : "";
 const heeftExterneLink = Boolean(veiligeWebsiteUrl);
-const veiligeContactUrl = maakVeiligeLink(contactUrl, "/");
+const veiligeContactUrl = maakVeiligeLink(
+  contactUrl,
+  "mailto:contact@voetbalscores.be?subject=Sponsoraanvraag%20-%20voetbalscores.be"
+);
 const actieHref = heeftExterneLink ? veiligeWebsiteUrl : veiligeContactUrl;
 const actieTekst = heeftExterneLink ? ctaLabel : "Meer info & contact →";
 const veiligLogoSrc = maakVeiligeLink(logoSrc, "/logo-embleem.png");
