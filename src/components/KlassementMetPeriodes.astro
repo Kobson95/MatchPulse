@@ -104,9 +104,9 @@ function slugifyClub(naam: string): string {
               <table class="periode-stand-table">
                 <thead>
                   <tr>
-                    <th class="col-num">Rang</th>
-                    <th>Ploeg</th>
-                    <th class="col-num">G</th>
+                    <th class="col-num sticky-col sticky-rang">Rang</th>
+                    <th class="sticky-col sticky-team">Ploeg</th>
+                    <th class="col-num sticky-col sticky-gespeeld">G</th>
                     <th class="col-num">W</th>
                     <th class="col-num">G</th>
                     <th class="col-num">V</th>
@@ -125,12 +125,12 @@ function slugifyClub(naam: string): string {
 
                     return (
                       <tr class={isWinnaar ? "row-periode-winnaar" : ""}>
-                        <td class="col-num">
+                        <td class="col-num sticky-col sticky-rang">
                           <span class={rang === 1 ? "periode-rang-pill is-top" : "periode-rang-pill"}>
                             {rang}
                           </span>
                         </td>
-                        <td class="col-team">
+                        <td class="col-team sticky-col sticky-team">
                           <span class="periode-team-inner">
                             {slug ? (
                               <a href={`/clubs/${encodeURIComponent(slug)}`} class="periode-club-link">
@@ -151,7 +151,7 @@ function slugifyClub(naam: string): string {
                             )}
                           </span>
                         </td>
-                        <td class="col-num">{rij.gespeeld}</td>
+                        <td class="col-num sticky-col sticky-gespeeld">{rij.gespeeld}</td>
                         <td class="col-num">{rij.winst}</td>
                         <td class="col-num">{rij.gelijk}</td>
                         <td class="col-num">{rij.verlies}</td>
@@ -477,6 +477,62 @@ function slugifyClub(naam: string): string {
     .periode-stand-table thead th,
     .periode-stand-table tbody td {
       padding: 0.5rem 0.45rem;
+    }
+
+    .periode-stand-table .sticky-col {
+      position: sticky;
+      z-index: 2;
+      background-clip: padding-box;
+    }
+
+    .periode-stand-table thead .sticky-col {
+      z-index: 3;
+      background: #10192d;
+    }
+
+    .periode-stand-table tbody .sticky-col {
+      background: #0d1526;
+    }
+
+    .periode-stand-table tbody tr:hover .sticky-col {
+      background: #142038;
+    }
+
+    .periode-stand-table tbody tr.row-periode-winnaar .sticky-col {
+      background: #10212b;
+    }
+
+    .periode-stand-table tbody tr.row-periode-winnaar:hover .sticky-col {
+      background: #152b38;
+    }
+
+    .periode-stand-table .sticky-rang {
+      left: 0;
+      min-width: 3.1rem;
+    }
+
+    .periode-stand-table .sticky-team {
+      left: 3.1rem;
+      max-width: 8.6rem;
+    }
+
+    .periode-stand-table .sticky-team .periode-team-inner {
+      flex-wrap: nowrap;
+      overflow: hidden;
+      max-width: 100%;
+    }
+
+    .periode-stand-table .sticky-team .periode-club-link,
+    .periode-stand-table .sticky-team span:first-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .periode-stand-table .sticky-gespeeld {
+      left: 11.7rem;
+      min-width: 2.1rem;
+      box-shadow: 4px 0 10px -4px rgba(0, 0, 0, 0.65);
     }
   }
 </style>
