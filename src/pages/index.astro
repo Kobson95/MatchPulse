@@ -328,14 +328,6 @@ const clubItems = clubNamen.map((naam) => ({
       color: #86efac;
     }
 
-    .home-club-feedback {
-      width: 100%;
-      margin: 0.1rem 0 0;
-      padding-left: calc(42px + 0.55rem);
-      font-size: 0.78rem;
-      color: #fca5a5;
-    }
-
     .btn-primary-action {
       display: inline-flex;
       align-items: center;
@@ -475,12 +467,6 @@ const clubItems = clubNamen.map((naam) => ({
         padding: 1.35rem 1.2rem;
       }
     }
-
-    @media (max-width: 640px) {
-      .home-club-feedback {
-        padding-left: 0;
-      }
-    }
   </style>
 
   <div class="container home-wrap">
@@ -534,7 +520,6 @@ const clubItems = clubNamen.map((naam) => ({
             ></div>
           </div>
           <button type="submit" class="btn-primary-action">Clubpagina →</button>
-          <p id="home-club-feedback" class="home-club-feedback" role="status" hidden></p>
         </form>
       </div>
     </section>
@@ -594,6 +579,15 @@ const clubItems = clubNamen.map((naam) => ({
           .trim();
       }
 
+      function stamVarianten(woord) {
+        const w = String(woord || "").trim();
+        const set = new Set([w]);
+        if (w.length > 4 && w.endsWith("en")) set.add(w.slice(0, -2));
+        if (w.length > 3 && w.endsWith("e")) set.add(w.slice(0, -1));
+        if (w.length > 3 && w.endsWith("n")) set.add(w.slice(0, -1));
+        return Array.from(set).filter((x) => x.length >= 2);
+      }
+
       const reeksSelect = document.getElementById("home-reeks-select");
       const openReeksBtn = document.getElementById("home-open-reeks-btn");
 
@@ -616,22 +610,10 @@ const clubItems = clubNamen.map((naam) => ({
       const clubForm = document.getElementById("home-club-form");
       const clubInput = document.getElementById("home-club-input");
       const suggestionsBox = document.getElementById("home-club-suggestions");
-      const feedbackEl = document.getElementById("home-club-feedback");
 
       const clubs = Array.isArray(clubItems) ? clubItems : [];
       let actieveMatches = [];
       let actieveIndex = -1;
-
-      function toonFeedback(bericht) {
-        if (!feedbackEl) return;
-        if (!bericht) {
-          feedbackEl.textContent = "";
-          feedbackEl.hidden = true;
-          return;
-        }
-        feedbackEl.textContent = bericht;
-        feedbackEl.hidden = false;
-      }
 
       function sluitSuggesties() {
         actieveMatches = [];
@@ -645,7 +627,6 @@ const clubItems = clubNamen.map((naam) => ({
       function navigeerNaarClub(club) {
         if (!club) return;
         clubInput.value = club.naam;
-        toonFeedback("");
         sluitSuggesties();
         window.location.href = club.url;
       }
@@ -657,12 +638,21 @@ const clubItems = clubNamen.map((naam) => ({
         const exact = clubs.filter((c) => normalizeZoekTekst(c.naam) === clean);
         if (exact.length > 0) return exact.slice(0, 8);
 
-        const startMet = clubs.filter((c) => normalizeZoekTekst(c.naam).startsWith(clean));
-        const bevat = clubs.filter(
-          (c) =>
-            !normalizeZoekTekst(c.naam).startsWith(clean) &&
-            normalizeZoekTekst(c.naam).includes(clean)
-        );
+        const varianten = stamVarianten(clean);
+        const startMet = clubs.filter((c) => {
+          const n = normalizeZoekTekst(c.naam);
+          const woorden = n.split(" ");
+          return (
+            n.startsWith(clean) ||
+            woorden.some((w) => varianten.some((v) => w.startsWith(v)))
+          );
+        });
+
+        const bevat = clubs.filter((c) => {
+          if (startMet.includes(c)) return false;
+          const n = normalizeZoekTekst(c.naam);
+          return varianten.some((v) => n.includes(v));
+        });
 
         return [...startMet, ...bevat].slice(0, 8);
       }
@@ -696,7 +686,6 @@ const clubItems = clubNamen.map((naam) => ({
 
       if (clubForm && clubInput && suggestionsBox) {
         clubInput.addEventListener("input", () => {
-          toonFeedback("");
           renderSuggesties(vindMatches(clubInput.value));
         });
 
@@ -760,7 +749,6 @@ const clubItems = clubNamen.map((naam) => ({
           event.preventDefault();
           const raw = String(clubInput.value || "").trim();
           if (!raw) {
-            toonFeedback("Typ eerst een clubnaam in.");
             clubInput.focus();
             return;
           }
@@ -772,7 +760,10 @@ const clubItems = clubNamen.map((naam) => ({
             return;
           }
 
-          toonFeedback("Geen club gevonden met deze naam.");
+          const fallbackSlug = slugifyClient(raw);
+          if (fallbackSlug) {
+            window.location.href = `/clubs/${encodeURIComponent(fallbackSlug)}`;
+          }
         });
       }
     })();
