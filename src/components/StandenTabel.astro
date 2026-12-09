@@ -61,7 +61,7 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
         <tr>
           <th class="st-col-num st-sticky-rank">#</th>
           <th class="st-col-team st-sticky-team" title="Ploeg">Ploeg</th>
-          <th class="st-col-num" title="Gespeeld">G</th>
+          <th class="st-col-num st-sticky-gespeeld" title="Gespeeld">G</th>
           <th class="st-col-num" title="Gewonnen">W</th>
           <th class="st-col-num" title="Gelijk">GL</th>
           <th class="st-col-num" title="Verloren">V</th>
@@ -95,7 +95,7 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
                   <span class="st-club-naam" title={rij.ploeg}>{rij.ploeg}</span>
                 )}
               </td>
-              <td class="st-col-num">{gespeeldWaarde}</td>
+              <td class="st-col-num st-sticky-gespeeld">{gespeeldWaarde}</td>
               <td class="st-col-num st-col-w">{rij.w}</td>
               <td class="st-col-num st-col-gl">{rij.gl}</td>
               <td class="st-col-num st-col-v">{rij.v}</td>
@@ -435,13 +435,42 @@ function getVormVoorPloeg(ploeg: string): StandenVormItem[] {
       position: sticky;
       left: 0;
       z-index: 2;
+      background-clip: padding-box;
     }
 
     :global(.st-sticky-team) {
       position: sticky;
       left: 2.45rem;
       z-index: 2;
+      background-clip: padding-box;
+    }
+
+    :global(.st-sticky-gespeeld) {
+      position: sticky;
+      left: 11.5rem;
+      min-width: 2.05rem;
+      z-index: 2;
+      background-clip: padding-box;
       box-shadow: 6px 0 10px -8px rgba(0, 0, 0, 0.85);
+    }
+
+    :global(.st-table thead .st-sticky-rank),
+    :global(.st-table thead .st-sticky-team),
+    :global(.st-table thead .st-sticky-gespeeld) {
+      z-index: 3;
+      background: #10192d;
+    }
+
+    :global(.st-table tbody .st-sticky-rank),
+    :global(.st-table tbody .st-sticky-team),
+    :global(.st-table tbody .st-sticky-gespeeld) {
+      background: #0d1526;
+    }
+
+    :global(.st-table tbody tr.is-leader .st-sticky-rank),
+    :global(.st-table tbody tr.is-leader .st-sticky-team),
+    :global(.st-table tbody tr.is-leader .st-sticky-gespeeld) {
+      background: #101d2b;
     }
 
     :global(.st-vorm-badge) {
