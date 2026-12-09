@@ -10,6 +10,7 @@ import { ALLE_13_REEKSEN, maakClubUrl } from "../lib/reeks-routing";
 import {
   REEKSEN,
   STANDAARD_REEKS,
+  SHEET_URLS,
   loadVoetbalscoresData,
 } from "../lib/sheets";
 
@@ -158,6 +159,7 @@ const clubItems = clubNamen.map((naam) => ({
   naam,
   url: maakClubUrl(naam),
 }));
+const ploegenSheetUrl = SHEET_URLS?.ploegen || "";
 ---
 
 <BaseLayout
@@ -295,13 +297,13 @@ const clubItems = clubNamen.map((naam) => ({
       left: 0;
       right: 0;
       z-index: 40;
-      max-height: 240px;
+      max-height: 220px;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       background: #0f172a;
       border: 1px solid rgba(74, 222, 128, 0.35);
       border-radius: 12px;
-      padding: 0.3rem;
+      padding: 0.25rem;
       box-shadow: 0 16px 32px rgba(0, 0, 0, 0.65);
     }
 
@@ -311,7 +313,7 @@ const clubItems = clubNamen.map((naam) => ({
       align-items: center;
       justify-content: space-between;
       gap: 0.5rem;
-      padding: 0.54rem 0.72rem;
+      padding: 0.52rem 0.7rem;
       border: none;
       border-radius: 8px;
       background: transparent;
@@ -503,7 +505,7 @@ const clubItems = clubNamen.map((naam) => ({
               id="home-club-input"
               type="text"
               class="home-input"
-              placeholder="Zoek een club (bv. KFC ...)"
+              placeholder="Zoek een club..."
               autocomplete="off"
               autocorrect="off"
               autocapitalize="off"
@@ -555,7 +557,7 @@ const clubItems = clubNamen.map((naam) => ({
     </section>
   </div>
 
-  <script is:inline define:vars={{ clubItems }}>
+  <script is:inline define:vars={{ clubItems, ploegenSheetUrl }}>
     (function () {
       const STORAGE_KEY = "voetbalscores_last_reeks";
 
@@ -569,6 +571,14 @@ const clubItems = clubNamen.map((naam) => ({
           .replace(/^-+|-+$/g, "");
       }
 
+      function escapeHtml(str) {
+        return String(str ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
       function normalizeZoekTekst(str) {
         return String(str || "")
           .toLowerCase()
@@ -579,13 +589,15 @@ const clubItems = clubNamen.map((naam) => ({
           .trim();
       }
 
-      function stamVarianten(woord) {
-        const w = String(woord || "").trim();
-        const set = new Set([w]);
-        if (w.length > 4 && w.endsWith("en")) set.add(w.slice(0, -2));
-        if (w.length > 3 && w.endsWith("e")) set.add(w.slice(0, -1));
-        if (w.length > 3 && w.endsWith("n")) set.add(w.slice(0, -1));
-        return Array.from(set).filter((x) => x.length >= 2);
+      function maakDirecteClubUrl(naam) {
+        const clean = normalizeZoekTekst(naam);
+        if (!clean) return "";
+        const slug = slugifyClient(clean);
+        if (!slug) return "";
+        if (clean === "zwaneven" && !slug.startsWith("rfc-")) {
+          return "/clubs/rfc-zwaneven";
+        }
+        return `/clubs/${encodeURIComponent(slug)}`;
       }
 
       const reeksSelect = document.getElementById("home-reeks-select");
@@ -611,56 +623,108 @@ const clubItems = clubNamen.map((naam) => ({
       const clubInput = document.getElementById("home-club-input");
       const suggestionsBox = document.getElementById("home-club-suggestions");
 
-      const clubs = Array.isArray(clubItems) ? clubItems : [];
+      let clubs = Array.isArray(clubItems) ? [...clubItems] : [];
       let actieveMatches = [];
-      let actieveIndex = -1;
+
+      function parsePloegenCsv(csvText) {
+        if (!csvText) return [];
+        const rows = [];
+        let row = [];
+        let cell = "";
+        let inQuotes = false;
+
+        for (let i = 0; i < csvText.length; i++) {
+          const ch = csvText[i];
+          const next = csvText[i + 1];
+          if (inQuotes) {
+            if (ch === '"' && next === '"') {
+              cell += '"';
+              i++;
+            } else if (ch === '"') {
+              inQuotes = false;
+            } else {
+              cell += ch;
+            }
+          } else if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(cell.trim());
+            cell = "";
+          } else if (ch === "\n" || (ch === "\r" && next === "\n")) {
+            row.push(cell.trim());
+            if (row.some((c) => c !== "")) rows.push(row);
+            row = [];
+            cell = "";
+            if (ch === "\r") i++;
+          } else if (ch !== "\r") {
+            cell += ch;
+          }
+        }
+        if (cell.length > 0 || row.length > 0) {
+          row.push(cell.trim());
+          if (row.some((c) => c !== "")) rows.push(row);
+        }
+        if (rows.length < 2) return [];
+        const headers = rows[0].map((h) => h.replace(/^\uFEFF/, "").toLowerCase().trim());
+        const ploegIdx = headers.findIndex((h) => ["ploeg", "team", "naam"].includes(h));
+        if (ploegIdx === -1) return [];
+
+        const unieke = new Map();
+        for (let r = 1; r < rows.length; r++) {
+          const naam = String(rows[r][ploegIdx] || "").replace(/\s+/g, " ").trim();
+          const slug = slugifyClient(naam);
+          if (naam && slug && !unieke.has(slug)) {
+            unieke.set(slug, { naam, url: `/clubs/${encodeURIComponent(slug)}` });
+          }
+        }
+        return Array.from(unieke.values()).sort((a, b) => a.naam.localeCompare(b.naam, "nl"));
+      }
+
+      if (clubs.length === 0 && ploegenSheetUrl) {
+        fetch(ploegenSheetUrl, { cache: "no-store" })
+          .then((res) => (res.ok ? res.text() : ""))
+          .then((txt) => {
+            const geladen = parsePloegenCsv(txt);
+            if (geladen.length > 0) {
+              clubs = geladen;
+              if (clubInput && String(clubInput.value || "").trim()) {
+                renderSuggesties(vindMatches(clubInput.value));
+              }
+            }
+          })
+          .catch(() => {});
+      }
 
       function sluitSuggesties() {
         actieveMatches = [];
-        actieveIndex = -1;
         if (suggestionsBox) {
           suggestionsBox.innerHTML = "";
           suggestionsBox.hidden = true;
         }
       }
 
-      function navigeerNaarClub(club) {
-        if (!club) return;
-        clubInput.value = club.naam;
+      function navigeerNaarUrl(url, naamInVeld) {
+        if (!url) return;
+        if (naamInVeld) clubInput.value = naamInVeld;
         sluitSuggesties();
-        window.location.href = club.url;
+        window.location.href = url;
       }
 
       function vindMatches(zoekterm) {
         const clean = normalizeZoekTekst(zoekterm);
         if (!clean) return [];
 
-        const exact = clubs.filter((c) => normalizeZoekTekst(c.naam) === clean);
-        if (exact.length > 0) return exact.slice(0, 8);
-
-        const varianten = stamVarianten(clean);
-        const startMet = clubs.filter((c) => {
-          const n = normalizeZoekTekst(c.naam);
-          const woorden = n.split(" ");
-          return (
-            n.startsWith(clean) ||
-            woorden.some((w) => varianten.some((v) => w.startsWith(v)))
-          );
-        });
-
-        const bevat = clubs.filter((c) => {
-          if (startMet.includes(c)) return false;
-          const n = normalizeZoekTekst(c.naam);
-          return varianten.some((v) => n.includes(v));
-        });
-
-        return [...startMet, ...bevat].slice(0, 8);
+        return clubs
+          .filter((c) => {
+            const n = normalizeZoekTekst(c.naam);
+            return n.includes(clean) || n.split(" ").some((w) => w.startsWith(clean));
+          })
+          .slice(0, 8);
       }
 
       function renderSuggesties(matches) {
         if (!suggestionsBox) return;
         actieveMatches = matches;
-        actieveIndex = matches.length > 0 ? 0 : -1;
 
         if (matches.length === 0) {
           suggestionsBox.innerHTML = "";
@@ -674,9 +738,9 @@ const clubItems = clubNamen.map((naam) => ({
               type="button"
               role="option"
               data-club-index="${idx}"
-              class="home-club-suggestion-btn ${idx === 0 ? "is-active" : ""}"
+              class="home-club-suggestion-btn"
             >
-              <span>${item.naam}</span>
+              <span>${escapeHtml(item.naam)}</span>
               <span>→</span>
             </button>`
           )
@@ -695,38 +759,14 @@ const clubItems = clubNamen.map((naam) => ({
           }
         });
 
-        clubInput.addEventListener("keydown", (event) => {
-          if (suggestionsBox.hidden || actieveMatches.length === 0) return;
-
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            actieveIndex = (actieveIndex + 1) % actieveMatches.length;
-            updateActieveOptie();
-          } else if (event.key === "ArrowUp") {
-            event.preventDefault();
-            actieveIndex = (actieveIndex - 1 + actieveMatches.length) % actieveMatches.length;
-            updateActieveOptie();
-          } else if (event.key === "Escape") {
-            sluitSuggesties();
-          }
-        });
-
-        function updateActieveOptie() {
-          const knoppen = Array.from(
-            suggestionsBox.querySelectorAll(".home-club-suggestion-btn")
-          );
-          knoppen.forEach((btn, idx) => {
-            btn.classList.toggle("is-active", idx === actieveIndex);
-          });
-        }
-
         suggestionsBox.addEventListener("mousedown", (event) => {
           const btn = event.target.closest("[data-club-index]");
           if (!btn) return;
           event.preventDefault();
           const idx = Number(btn.getAttribute("data-club-index"));
-          if (actieveMatches[idx]) {
-            navigeerNaarClub(actieveMatches[idx]);
+          const gekozen = actieveMatches[idx];
+          if (gekozen) {
+            navigeerNaarUrl(gekozen.url, gekozen.naam);
           }
         });
 
@@ -734,8 +774,9 @@ const clubItems = clubNamen.map((naam) => ({
           const btn = event.target.closest("[data-club-index]");
           if (!btn) return;
           const idx = Number(btn.getAttribute("data-club-index"));
-          if (actieveMatches[idx]) {
-            navigeerNaarClub(actieveMatches[idx]);
+          const gekozen = actieveMatches[idx];
+          if (gekozen) {
+            navigeerNaarUrl(gekozen.url, gekozen.naam);
           }
         });
 
@@ -753,16 +794,22 @@ const clubItems = clubNamen.map((naam) => ({
             return;
           }
 
-          const matches = vindMatches(raw);
-          if (matches.length > 0) {
-            const gekozen = actieveMatches[actieveIndex] || matches[0];
-            navigeerNaarClub(gekozen);
+          const clean = normalizeZoekTekst(raw);
+          const exactMatch = clubs.find((c) => normalizeZoekTekst(c.naam) === clean);
+          if (exactMatch) {
+            navigeerNaarUrl(exactMatch.url, exactMatch.naam);
             return;
           }
 
-          const fallbackSlug = slugifyClient(raw);
-          if (fallbackSlug) {
-            window.location.href = `/clubs/${encodeURIComponent(fallbackSlug)}`;
+          const matches = vindMatches(raw);
+          if (matches.length === 1) {
+            navigeerNaarUrl(matches[0].url, matches[0].naam);
+            return;
+          }
+
+          const directUrl = maakDirecteClubUrl(raw);
+          if (directUrl) {
+            navigeerNaarUrl(directUrl);
           }
         });
       }
