@@ -1906,9 +1906,9 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
               : `<span class="st-vorm-leeg">—</span>`;
 
             return `<tr class="${rowClass}">
-              <td class="st-col-num"><span class="${rangClass}">${rang}</span></td>
-              <td class="st-col-team">${clubHtml}</td>
-              <td class="st-col-num">${g}</td>
+              <td class="st-col-num st-sticky-rank"><span class="${rangClass}">${rang}</span></td>
+              <td class="st-col-team st-sticky-team">${clubHtml}</td>
+              <td class="st-col-num st-sticky-gespeeld">${g}</td>
               <td class="st-col-num st-col-w">${w}</td>
               <td class="st-col-num st-col-gl">${gl}</td>
               <td class="st-col-num st-col-v">${v}</td>
@@ -2398,13 +2398,15 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
                   : `<span>${escapeHtml(rij.ploeg)}</span>`;
 
                 return `<tr class="${isWinnaar ? "row-periode-winnaar" : ""}">
-                  <td class="col-num"><span class="${rang === 1 ? "periode-rang-pill is-top" : "periode-rang-pill"}">${rang}</span></td>
-                  <td class="col-team">
-                    ${clubLink}
-                    ${isWinnaar ? `<span class="mini-tag mini-winnaar" title="Periodewinnaar">🏆 Periode</span>` : ""}
-                    ${isTicket ? `<span class="mini-tag mini-ticket" title="Eindrondeticket opgeschoven">🎟️ Ticket</span>` : ""}
+                  <td class="col-num sticky-col sticky-rang"><span class="${rang === 1 ? "periode-rang-pill is-top" : "periode-rang-pill"}">${rang}</span></td>
+                  <td class="col-team sticky-col sticky-team">
+                    <span class="periode-team-inner">
+                      ${clubLink}
+                      ${isWinnaar ? `<span class="mini-tag mini-winnaar" title="Periodewinnaar">🏆 Periode</span>` : ""}
+                      ${isTicket ? `<span class="mini-tag mini-ticket" title="Eindrondeticket opgeschoven">🎟️ Ticket</span>` : ""}
+                    </span>
                   </td>
-                  <td class="col-num">${rij.gespeeld}</td>
+                  <td class="col-num sticky-col sticky-gespeeld">${rij.gespeeld}</td>
                   <td class="col-num">${rij.winst}</td>
                   <td class="col-num">${rij.gelijk}</td>
                   <td class="col-num">${rij.verlies}</td>
