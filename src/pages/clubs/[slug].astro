@@ -23,6 +23,7 @@ interface VormItem {
 
 interface ClubWedstrijdRij {
   datum: string;
+  korteDatum: string;
   speeldag: number;
   locatieType: LocatieType | null;
   thuis: string;
@@ -99,7 +100,7 @@ export async function getStaticPaths() {
     return maandIndex >= 7 ? huidigSeizoenStart : huidigSeizoenStart + 1;
   }
 
-  function parseDatumTimestamp(datumRaw: string): number {
+  function parseDatumObj(datumRaw: string): Date | null {
     const schoon = String(datumRaw || "")
       .toLowerCase()
       .replace(
@@ -109,11 +110,11 @@ export async function getStaticPaths() {
       .replace(/\s+/g, " ")
       .trim();
 
-    if (!schoon) return Number.MAX_SAFE_INTEGER;
+    if (!schoon) return null;
 
     const iso = schoon.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
     if (iso) {
-      return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])).getTime();
+      return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]));
     }
 
     const num = schoon.match(/^(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?$/);
@@ -126,7 +127,7 @@ export async function getStaticPaths() {
       } else {
         jaar = inferSeizoenJaar(maand);
       }
-      return new Date(jaar, maand, Number(num[1])).getTime();
+      return new Date(jaar, maand, Number(num[1]));
     }
 
     const tekst = schoon.match(/^(\d{1,2})\s+([a-z]+)(?:\s+(\d{4}))?$/);
@@ -134,11 +135,28 @@ export async function getStaticPaths() {
       const maand = NL_MAANDEN[tekst[2]];
       if (typeof maand === "number") {
         const jaar = tekst[3] ? Number(tekst[3]) : inferSeizoenJaar(maand);
-        return new Date(jaar, maand, Number(tekst[1])).getTime();
+        return new Date(jaar, maand, Number(tekst[1]));
       }
     }
 
-    return Number.MAX_SAFE_INTEGER;
+    return null;
+  }
+
+  function parseDatumTimestamp(datumRaw: string): number {
+    const d = parseDatumObj(datumRaw);
+    return d ? d.getTime() : Number.MAX_SAFE_INTEGER;
+  }
+
+  function formatKorteDatum(datumRaw: string): string {
+    const raw = String(datumRaw || "").trim();
+    if (!raw) return "—";
+    const d = parseDatumObj(raw);
+    if (!d || Number.isNaN(d.getTime())) return raw;
+
+    const dag = String(d.getDate()).padStart(2, "0");
+    const maand = String(d.getMonth() + 1).padStart(2, "0");
+    const jaarKort = String(d.getFullYear()).slice(-2);
+    return `${dag}/${maand}/${jaarKort}`;
   }
 
   function slugifyClubLocal(naam: string): string {
@@ -420,6 +438,7 @@ export async function getStaticPaths() {
 
     const clubWedstrijden: ClubWedstrijdRij[] = verrijkt.map((w) => ({
       datum: w.datum,
+      korteDatum: formatKorteDatum(w.datum),
       speeldag: w.speeldag || 0,
       locatieType: bepaalLocatieType(w, slug),
       thuis: w.thuis,
@@ -806,7 +825,7 @@ const heeftLocatieData =
 
         {clubWedstrijden.length > 0 ? (
           <div style="overflow-x: auto;">
-            <table class="list-table">
+            <table class="list-table club-wedstrijden-table">
               <thead>
                 <tr>
                   <th>Sp.</th>
@@ -822,19 +841,23 @@ const heeftLocatieData =
                 {clubWedstrijden.map((w) => (
                   <tr>
                     <td>{w.speeldag > 0 ? w.speeldag : "—"}</td>
-                    <td class="club-datum-neutraal">{w.datum || "—"}</td>
+                    <td class="club-datum-neutraal" title={w.datum || undefined}>
+                      {w.korteDatum}
+                    </td>
                     <td>
                       {w.locatieType ? (
                         <span
                           class={`club-loc-tag ${w.locatieType === "Thuis" ? "is-thuis" : "is-uit"}`}
+                          title={w.locatieType}
                         >
-                          {w.locatieType}
+                          <span class="loc-full">{w.locatieType}</span>
+                          <span class="loc-kort">{w.locatieType === "Thuis" ? "T" : "U"}</span>
                         </span>
                       ) : (
                         <span class="club-datum-neutraal">—</span>
                       )}
                     </td>
-                    <td>
+                    <td class="club-wedstrijd-team">
                       {w.thuisSlug && w.thuisSlug !== clubSlug ? (
                         <a href={`/clubs/${encodeURIComponent(w.thuisSlug)}`} class="club-team-link">
                           {w.thuis}
@@ -850,7 +873,7 @@ const heeftLocatieData =
                         {w.uitslag}
                       </span>
                     </td>
-                    <td>
+                    <td class="club-wedstrijd-team">
                       {w.uitSlug && w.uitSlug !== clubSlug ? (
                         <a href={`/clubs/${encodeURIComponent(w.uitSlug)}`} class="club-team-link">
                           {w.uit}
@@ -1231,6 +1254,10 @@ const heeftLocatieData =
       white-space: nowrap;
     }
 
+    .club-loc-tag .loc-kort {
+      display: none;
+    }
+
     .club-loc-tag.is-thuis {
       background: rgba(34, 197, 94, 0.14);
       color: #86efac;
@@ -1377,19 +1404,39 @@ const heeftLocatieData =
         font-size: 1.05rem;
       }
       .panel {
-        padding: 0.95rem 0.9rem;
+        padding: 0.9rem 0.7rem;
         border-radius: 14px;
       }
       .list-table {
-        font-size: 0.78rem;
+        font-size: 0.75rem;
       }
       .list-table th,
       .list-table td {
-        padding: 0.48rem 0.42rem;
+        padding: 0.45rem 0.32rem;
+      }
+      .club-wedstrijden-table .club-datum-neutraal {
+        font-size: 0.72rem;
+      }
+      .club-loc-tag {
+        padding: 0.12rem 0.34rem;
+        font-size: 0.68rem;
+      }
+      .club-loc-tag .loc-full {
+        display: none;
+      }
+      .club-loc-tag .loc-kort {
+        display: inline;
+      }
+      .club-wedstrijd-team {
+        max-width: 82px;
+        line-height: 1.2;
       }
       .uitslag-pill {
-        padding: 0.16rem 0.45rem;
-        font-size: 0.75rem;
+        padding: 0.14rem 0.38rem;
+        font-size: 0.72rem;
+      }
+      .uitslag-pill.is-open {
+        font-size: 0.68rem;
       }
       .club-map-wrapper {
         height: 210px;
