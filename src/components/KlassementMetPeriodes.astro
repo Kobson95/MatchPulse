@@ -446,17 +446,26 @@ function slugifyClub(naam: string): string {
     }
 
     .klassement-tabs-bar {
-      flex-wrap: wrap;
-      overflow-x: visible;
-      gap: 0.35rem;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      padding-right: 1.5rem;
+      padding-bottom: 0.2rem;
       margin-bottom: 0.75rem;
+      -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+      mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+    }
+
+    .klassement-tabs-bar::-webkit-scrollbar {
+      display: none;
     }
 
     .periode-tab {
-      flex: 0 1 auto;
+      flex: 0 0 auto;
       white-space: nowrap;
-      padding: 0.36rem 0.68rem;
-      font-size: 0.76rem;
+      padding: 0.4rem 0.78rem;
+      font-size: 0.79rem;
     }
 
     .periode-card-head {
