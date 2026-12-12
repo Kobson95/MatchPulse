@@ -917,18 +917,28 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
 
       .reeksen-tabs,
       .periode-tabs {
-        flex-wrap: wrap;
-        overflow-x: visible;
-        gap: 0.38rem;
-        margin: 0.7rem 0 0.8rem;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-right: 1.5rem;
+        padding-bottom: 0.2rem;
+        margin: 0.75rem 0 0.85rem;
+        -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+        mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 24px), transparent 100%);
+      }
+
+      .reeksen-tabs::-webkit-scrollbar,
+      .periode-tabs::-webkit-scrollbar {
+        display: none;
       }
 
       .tab-btn,
       .periode-tab {
-        flex: 0 1 auto;
+        flex: 0 0 auto;
         white-space: nowrap;
-        padding: 0.4rem 0.72rem;
-        font-size: 0.76rem;
+        padding: 0.44rem 0.8rem;
+        font-size: 0.79rem;
       }
 
       .sd-card,
@@ -939,18 +949,26 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
       }
 
       .sd-strip {
-        flex-wrap: wrap;
-        overflow-x: visible;
-        gap: 0.28rem;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-right: 1.25rem;
+        padding-bottom: 0.25rem;
         margin-bottom: 0.75rem;
+        -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
+        mask-image: linear-gradient(90deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
+      }
+
+      .sd-strip::-webkit-scrollbar {
+        display: none;
       }
 
       .sd-num-btn {
         flex: 0 0 auto;
-        min-width: 1.78rem;
-        height: 1.7rem;
-        padding: 0 0.35rem;
-        font-size: 0.73rem;
+        min-width: 1.95rem;
+        height: 1.8rem;
+        font-size: 0.76rem;
       }
 
       .sd-match-row {
@@ -2035,15 +2053,13 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         if (!stripEl) return;
         const activeBtn = stripEl.querySelector("[data-speeldag-knop].is-active");
         if (!activeBtn) return;
-        try {
-          activeBtn.scrollIntoView({
-            inline: "center",
-            block: "nearest",
-            behavior: "instant",
-          });
-        } catch {
-          activeBtn.scrollIntoView({ inline: "center", block: "nearest" });
-        }
+
+        const targetScrollLeft =
+          activeBtn.offsetLeft -
+          stripEl.offsetLeft -
+          (stripEl.clientWidth - activeBtn.clientWidth) / 2;
+
+        stripEl.scrollLeft = Math.max(0, targetScrollLeft);
       }
 
       function renderActieveSpeeldag() {
@@ -2106,6 +2122,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
           .map((w) => renderWedstrijdRijHtml(w))
           .join("");
 
+        scrollActieveSpeeldagInBeeld(stripEl);
         requestAnimationFrame(() => scrollActieveSpeeldagInBeeld(stripEl));
       }
 
