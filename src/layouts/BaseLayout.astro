@@ -1,6 +1,7 @@
 ---
 import Analytics from "@vercel/analytics/astro";
 import Logo from "../components/Logo.astro";
+import WhatsAppButton from "../components/WhatsAppButton.astro";
 import { ALLE_13_REEKSEN, maakReeksUrl } from "../lib/reeks-routing";
 
 interface Props {
@@ -592,6 +593,7 @@ const alleReeksenLijst = Array.from(
       })();
     </script>
 
+    <WhatsAppButton />
     <Analytics />
   </body>
 </html>
