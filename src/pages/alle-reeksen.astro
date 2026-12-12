@@ -17,7 +17,107 @@ interface ReeksOverzichtKaart {
   leiderPunten: string;
   tweedeNaam: string;
   tweedePunten: string;
-  laatsteWedstrijd: string;
+  thuisPloeg: string;
+  uitPloeg: string;
+  scoreTekst: string;
+  isOpmerkelijk: boolean;
+  statusTekst: string;
+}
+
+function parseScoreWaarden(row: Record<string, unknown>): {
+  scoreTekst: string;
+  gThuisNum: number | null;
+  gUitNum: number | null;
+} {
+  const rawScore = pickField(row, ["uitslag", "score", "resultaat"], "").trim();
+  const gThuis = pickField(
+    row,
+    ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals", "goals_thuis"],
+    ""
+  ).trim();
+  const gUit = pickField(
+    row,
+    ["goals uit", "uitgoals", "doelpunten uit", "uit goals", "goals_uit"],
+    ""
+  ).trim();
+
+  const scoreTekst =
+    rawScore || (gThuis !== "" && gUit !== "" ? `${gThuis} - ${gUit}` : "");
+
+  if (gThuis !== "" && gUit !== "") {
+    const nThuis = Number(gThuis.replace(",", "."));
+    const nUit = Number(gUit.replace(",", "."));
+    if (!Number.isNaN(nThuis) && !Number.isNaN(nUit)) {
+      return { scoreTekst, gThuisNum: nThuis, gUitNum: nUit };
+    }
+  }
+
+  const match = scoreTekst.match(/(\d+)\s*[-–:]\s*(\d+)/);
+  if (match) {
+    return {
+      scoreTekst,
+      gThuisNum: Number(match[1]),
+      gUitNum: Number(match[2]),
+    };
+  }
+
+  return { scoreTekst, gThuisNum: null, gUitNum: null };
+}
+
+function kiesOpmerkelijkeWedstrijd(
+  wedstrijdenInReeks: Record<string, unknown>[],
+  gespeeldeWedstrijden: Record<string, unknown>[]
+): { row: Record<string, unknown> | null; isOpmerkelijk: boolean } {
+  if (gespeeldeWedstrijden.length === 0) {
+    return {
+      row: wedstrijdenInReeks.length > 0 ? wedstrijdenInReeks[wedstrijdenInReeks.length - 1] : null,
+      isOpmerkelijk: false,
+    };
+  }
+
+  const speeldagen = gespeeldeWedstrijden
+    .map((r) => toNumber(pickField(r, ["speeldag", "ronde", "speelronde", "week"], "0"), 0))
+    .filter((n) => n > 0);
+  const hoogsteSpeeldag = speeldagen.length > 0 ? Math.max(...speeldagen) : 0;
+
+  const kandidaten =
+    hoogsteSpeeldag > 0
+      ? gespeeldeWedstrijden.filter(
+          (r) => toNumber(pickField(r, ["speeldag", "ronde", "speelronde", "week"], "0"), 0) === hoogsteSpeeldag
+        )
+      : gespeeldeWedstrijden;
+
+  let besteRow = kandidaten[kandidaten.length - 1];
+  let hoogsteScoreWaarde = -1;
+
+  for (const row of kandidaten) {
+    const { gThuisNum, gUitNum } = parseScoreWaarden(row);
+    if (gThuisNum === null || gUitNum === null) continue;
+
+    const totaalGoals = gThuisNum + gUitNum;
+    const verschil = Math.abs(gThuisNum - gUitNum);
+    // Ruime uitslagen en doelpuntenrijke duels wegen zwaarder
+    const opvallendheid = totaalGoals * 1.5 + verschil * 2.5;
+
+    if (opvallendheid > hoogsteScoreWaarde) {
+      hoogsteScoreWaarde = opvallendheid;
+      besteRow = row;
+    }
+  }
+
+  const gekozenScore = parseScoreWaarden(besteRow);
+  const totaal =
+    gekozenScore.gThuisNum !== null && gekozenScore.gUitNum !== null
+      ? gekozenScore.gThuisNum + gekozenScore.gUitNum
+      : 0;
+  const verschil =
+    gekozenScore.gThuisNum !== null && gekozenScore.gUitNum !== null
+      ? Math.abs(gekozenScore.gThuisNum - gekozenScore.gUitNum)
+      : 0;
+
+  const isOpmerkelijk = kandidaten.length > 1 && (totaal >= 5 || verschil >= 3);
+
+  return { row: besteRow, isOpmerkelijk };
 }
 
 let actueleReeksen: string[] = Array.from(
@@ -85,51 +185,30 @@ try {
     });
 
     const gespeeldeWedstrijden = wedstrijdenInReeks.filter((row) => {
-      const rawScore = pickField(row, ["uitslag", "score", "resultaat"], "").trim();
-      const gThuis = pickField(
-        row,
-        ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals", "goals_thuis"],
-        ""
-      ).trim();
-      const gUit = pickField(
-        row,
-        ["goals uit", "uitgoals", "doelpunten uit", "uit goals", "goals_uit"],
-        ""
-      ).trim();
-      return Boolean(rawScore) || (gThuis !== "" && gUit !== "");
+      const { scoreTekst } = parseScoreWaarden(row);
+      return Boolean(scoreTekst);
     });
 
-    const laatsteRow =
-      gespeeldeWedstrijden.length > 0
-        ? gespeeldeWedstrijden[gespeeldeWedstrijden.length - 1]
-        : wedstrijdenInReeks.length > 0
-          ? wedstrijdenInReeks[wedstrijdenInReeks.length - 1]
-          : null;
+    const { row: gekozenRow, isOpmerkelijk } = kiesOpmerkelijkeWedstrijd(
+      wedstrijdenInReeks,
+      gespeeldeWedstrijden
+    );
 
-    let laatsteWedstrijd = "Nog geen wedstrijden beschikbaar";
-    if (laatsteRow) {
-      const thuis = pickField(laatsteRow, ["thuis", "thuisploeg", "home"], "").trim();
-      const uit = pickField(laatsteRow, ["uit", "uitploeg", "away"], "").trim();
-      const rawScore = pickField(
-        laatsteRow,
-        ["uitslag", "score", "resultaat"],
-        ""
-      ).trim();
-      const gThuis = pickField(
-        laatsteRow,
-        ["goals thuis", "thuisgoals", "doelpunten thuis", "thuis goals", "goals_thuis"],
-        ""
-      ).trim();
-      const gUit = pickField(
-        laatsteRow,
-        ["goals uit", "uitgoals", "doelpunten uit", "uit goals", "goals_uit"],
-        ""
-      ).trim();
-      const scoreTekst =
-        rawScore || (gThuis !== "" && gUit !== "" ? `${gThuis} - ${gUit}` : "");
-      laatsteWedstrijd = scoreTekst
-        ? `${thuis} ${scoreTekst} ${uit}`
-        : `${thuis} — ${uit} (nog te spelen)`;
+    let thuisPloeg = "";
+    let uitPloeg = "";
+    let scoreTekst = "";
+    let statusTekst = "Nog geen wedstrijden beschikbaar";
+
+    if (gekozenRow) {
+      thuisPloeg = pickField(gekozenRow, ["thuis", "thuisploeg", "home"], "").trim();
+      uitPloeg = pickField(gekozenRow, ["uit", "uitploeg", "away"], "").trim();
+      const parsed = parseScoreWaarden(gekozenRow);
+      scoreTekst = parsed.scoreTekst;
+      if (!scoreTekst) {
+        statusTekst = `${thuisPloeg} — ${uitPloeg} (nog te spelen)`;
+        thuisPloeg = "";
+        uitPloeg = "";
+      }
     }
 
     return {
@@ -149,7 +228,11 @@ try {
       tweedePunten: tweede
         ? pickField(tweede, ["punten", "ptn", "pts"], "0").trim()
         : "",
-      laatsteWedstrijd,
+      thuisPloeg,
+      uitPloeg,
+      scoreTekst,
+      isOpmerkelijk,
+      statusTekst,
     };
   });
 } catch {
@@ -164,7 +247,11 @@ try {
     leiderPunten: "",
     tweedeNaam: "—",
     tweedePunten: "",
-    laatsteWedstrijd: "Niet beschikbaar",
+    thuisPloeg: "",
+    uitPloeg: "",
+    scoreTekst: "",
+    isOpmerkelijk: false,
+    statusTekst: "Niet beschikbaar",
   }));
 }
 ---
@@ -176,34 +263,29 @@ try {
 >
   <style is:global slot="head">
     .page-head {
-      padding: 1.5rem 0 1rem;
+      padding: 1.25rem 0 0.85rem;
     }
 
     .page-head-box {
       background: linear-gradient(155deg, rgba(22, 32, 53, 0.95), rgba(15, 23, 42, 0.92));
       border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 1.35rem 1.45rem;
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 1rem;
-      flex-wrap: wrap;
+      border-radius: 16px;
+      padding: 1.2rem 1.35rem;
     }
 
     .page-kicker {
       display: inline-block;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-weight: 700;
       color: #86efac;
       background: var(--accent-soft);
-      padding: 0.24rem 0.68rem;
+      padding: 0.22rem 0.65rem;
       border-radius: 999px;
-      margin-bottom: 0.55rem;
+      margin-bottom: 0.5rem;
     }
 
     .page-head h1 {
-      font-size: clamp(1.45rem, 3.6vw, 2.05rem);
+      font-size: clamp(1.4rem, 3.5vw, 1.95rem);
       line-height: 1.15;
       letter-spacing: -0.02em;
       margin: 0 0 0.35rem;
@@ -211,39 +293,13 @@ try {
 
     .page-head p {
       color: var(--text-muted);
-      font-size: 0.92rem;
-      max-width: 60ch;
+      font-size: 0.9rem;
+      max-width: 58ch;
       margin: 0;
     }
 
-    .head-actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-    }
-
-    .action-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-      padding: 0.55rem 0.9rem;
-      border-radius: 10px;
-      font-size: 0.85rem;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
-      color: var(--text);
-      transition: background-color 0.15s ease, border-color 0.15s ease;
-    }
-
-    .action-btn:hover {
-      border-color: rgba(34, 197, 94, 0.45);
-      background: var(--accent-soft);
-    }
-
     .reeksen-section {
-      padding: 0.4rem 0 2.2rem;
+      padding: 0.35rem 0 5.5rem;
     }
 
     .error-box {
@@ -259,24 +315,24 @@ try {
     .reeksen-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(295px, 1fr));
-      gap: 0.8rem;
+      gap: 0.75rem;
     }
 
     .reeks-card {
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 0.85rem;
+      gap: 0.75rem;
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 15px;
-      padding: 1.05rem 1.15rem;
+      border-radius: 14px;
+      padding: 1rem 1.1rem;
       transition: transform 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
     }
 
     .reeks-card:hover {
-      transform: translateY(-2px);
-      border-color: rgba(34, 197, 94, 0.48);
+      transform: translateY(-1px);
+      border-color: rgba(34, 197, 94, 0.45);
       background: rgba(24, 35, 58, 0.98);
     }
 
@@ -286,13 +342,13 @@ try {
 
     .reeks-card-top {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
-      gap: 0.6rem;
+      gap: 0.5rem;
     }
 
     .reeks-card-title {
-      font-size: 1rem;
+      font-size: 0.98rem;
       font-weight: 800;
       line-height: 1.25;
       margin: 0;
@@ -305,45 +361,77 @@ try {
       color: var(--text-muted);
       background: rgba(11, 16, 27, 0.65);
       border: 1px solid var(--border);
-      padding: 0.2rem 0.55rem;
+      padding: 0.18rem 0.52rem;
       border-radius: 999px;
       font-variant-numeric: tabular-nums;
     }
 
-    .reeks-meta-list {
+    .reeks-top-stand {
       display: flex;
       flex-direction: column;
-      gap: 0.38rem;
+      gap: 0.28rem;
+      margin-top: 0.65rem;
       font-size: 0.84rem;
-      color: var(--text-muted);
-      margin-top: 0.7rem;
     }
 
-    .reeks-meta-row {
+    .reeks-stand-item {
       display: flex;
       align-items: baseline;
-      justify-content: space-between;
-      gap: 0.6rem;
+      gap: 0.45rem;
+      min-width: 0;
     }
 
-    .reeks-meta-row > span {
+    .reeks-rank {
       flex-shrink: 0;
+      font-weight: 800;
+      color: #86efac;
+      font-variant-numeric: tabular-nums;
+      width: 1.15rem;
     }
 
-    .reeks-meta-row strong {
+    .reeks-stand-item.is-second .reeks-rank {
+      color: var(--text-muted);
+    }
+
+    .reeks-team-name {
       color: var(--text);
       font-weight: 700;
-      text-align: right;
-      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-variant-numeric: tabular-nums;
+      min-width: 0;
     }
 
-    .reeks-last-match {
-      padding-top: 0.5rem;
+    .reeks-pts {
+      flex-shrink: 0;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      margin-left: auto;
+    }
+
+    .reeks-highlight-box {
+      padding-top: 0.55rem;
       border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+
+    .reeks-highlight-label {
+      font-size: 0.69rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #86efac;
+    }
+
+    .reeks-highlight-label.is-plain {
+      color: var(--text-muted);
+    }
+
+    .reeks-match-line {
       font-size: 0.8rem;
       color: var(--text-muted);
       overflow: hidden;
@@ -351,47 +439,57 @@ try {
       white-space: nowrap;
     }
 
+    .reeks-match-line strong {
+      color: var(--text);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
     .reeks-card-footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 0.84rem;
+      font-size: 0.83rem;
       font-weight: 700;
       color: #4ade80;
-      margin-top: 0.55rem;
+      margin-top: 0.5rem;
     }
 
     @media (max-width: 640px) {
       .page-head {
-        padding: 0.85rem 0 0.65rem;
+        padding: 0.8rem 0 0.55rem;
       }
       .page-head-box {
-        padding: 0.95rem 1rem;
+        padding: 0.9rem 1rem;
         border-radius: 14px;
-        gap: 0.75rem;
       }
       .page-head p {
-        font-size: 0.84rem;
+        font-size: 0.83rem;
       }
-      .action-btn {
-        padding: 0.44rem 0.75rem;
-        font-size: 0.78rem;
+      .reeksen-section {
+        padding-bottom: 6.25rem;
       }
       .reeksen-grid {
         grid-template-columns: 1fr;
-        gap: 0.6rem;
+        gap: 0.55rem;
       }
       .reeks-card {
-        padding: 0.9rem 1rem;
-        gap: 0.7rem;
+        padding: 0.85rem 0.95rem;
+        gap: 0.6rem;
         border-radius: 13px;
       }
       .reeks-card-title {
-        font-size: 0.95rem;
+        font-size: 0.94rem;
       }
-      .reeks-meta-list {
-        font-size: 0.8rem;
-        margin-top: 0.55rem;
+      .reeks-top-stand {
+        font-size: 0.81rem;
+        margin-top: 0.5rem;
+      }
+      .reeks-match-line {
+        white-space: normal;
+        line-height: 1.35;
+        overflow: visible;
+        text-overflow: clip;
       }
     }
   </style>
@@ -403,12 +501,8 @@ try {
           <span class="page-kicker">Overzicht • Provincie Antwerpen</span>
           <h1>Alle provinciale reeksen</h1>
           <p>
-            Kies een reeks om direct het actuele klassement, de wedstrijden, kaarten en topschutters te bekijken.
+            Kies een reeks voor het actuele klassement, de wedstrijden, kaarten en topschutters.
           </p>
-        </div>
-
-        <div class="head-actions">
-          <a href="/" class="action-btn">← Terug naar home</a>
         </div>
       </div>
     </div>
@@ -434,28 +528,51 @@ try {
                 </span>
               </div>
 
-              <div class="reeks-meta-list">
-                <div class="reeks-meta-row">
-                  <span>1e plaats</span>
-                  <strong title={`${item.leiderNaam}${item.leiderPunten ? ` (${item.leiderPunten} pt)` : ""}`}>
+              <div class="reeks-top-stand">
+                <div class="reeks-stand-item">
+                  <span class="reeks-rank">1.</span>
+                  <span class="reeks-team-name" title={item.leiderNaam}>
                     {item.leiderNaam}
-                    {item.leiderPunten ? ` (${item.leiderPunten} pt)` : ""}
-                  </strong>
+                  </span>
+                  {item.leiderPunten && (
+                    <span class="reeks-pts">{item.leiderPunten} pt</span>
+                  )}
                 </div>
-                <div class="reeks-meta-row">
-                  <span>2e plaats</span>
-                  <strong title={`${item.tweedeNaam}${item.tweedePunten ? ` (${item.tweedePunten} pt)` : ""}`}>
+                <div class="reeks-stand-item is-second">
+                  <span class="reeks-rank">2.</span>
+                  <span class="reeks-team-name" title={item.tweedeNaam}>
                     {item.tweedeNaam}
-                    {item.tweedePunten ? ` (${item.tweedePunten} pt)` : ""}
-                  </strong>
+                  </span>
+                  {item.tweedePunten && (
+                    <span class="reeks-pts">{item.tweedePunten} pt</span>
+                  )}
                 </div>
               </div>
             </div>
 
             <div>
-              <div class="reeks-last-match" title={item.laatsteWedstrijd}>
-                {item.laatsteWedstrijd}
+              <div class="reeks-highlight-box">
+                {item.scoreTekst ? (
+                  <>
+                    <span
+                      class={`reeks-highlight-label ${item.isOpmerkelijk ? "" : "is-plain"}`}
+                    >
+                      {item.isOpmerkelijk ? "Opmerkelijke uitslag" : "Recente uitslag"}
+                    </span>
+                    <div
+                      class="reeks-match-line"
+                      title={`${item.thuisPloeg} ${item.scoreTekst} ${item.uitPloeg}`}
+                    >
+                      {item.thuisPloeg} <strong>{item.scoreTekst}</strong> {item.uitPloeg}
+                    </div>
+                  </>
+                ) : (
+                  <div class="reeks-match-line" title={item.statusTekst}>
+                    {item.statusTekst}
+                  </div>
+                )}
               </div>
+
               <div class="reeks-card-footer">
                 <span>Open reeks</span>
                 <span aria-hidden="true">→</span>
