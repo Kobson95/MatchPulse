@@ -1,5 +1,5 @@
 ---
-import type { VerrijkteWedstrijd } from "../lib/sheets";
+import { bepaalActueleSpeeldag, type VerrijkteWedstrijd } from "../lib/sheets";
 
 interface Props {
   reeks: string;
@@ -7,9 +7,14 @@ interface Props {
 }
 
 const { reeks, wedstrijden = [] } = Astro.props;
+const actueleSpeeldag = bepaalActueleSpeeldag(wedstrijden);
 ---
 
-<section class="sd-card wo-card" aria-label="Wedstrijden en uitslagen">
+<section
+  class="sd-card wo-card"
+  aria-label="Wedstrijden en uitslagen"
+  data-actuele-speeldag={actueleSpeeldag}
+>
   <div class="sd-head">
     <div class="sd-title-wrap">
       <span class="sd-accent" aria-hidden="true"></span>
@@ -34,6 +39,36 @@ const { reeks, wedstrijden = [] } = Astro.props;
     )}
   </div>
 </section>
+
+<script>
+  document.querySelectorAll<HTMLElement>(".wo-card").forEach((card) => {
+    const actueleSpeeldag = Number(card.dataset.actueleSpeeldag || "1");
+    card.dataset.geselecteerdeSpeeldag = String(actueleSpeeldag);
+
+    card.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+
+      const actueelKnop = target.closest<HTMLElement>(
+        '[data-wo-actueel], [data-actueel], button'
+      );
+      if (
+        actueelKnop &&
+        (actueelKnop.hasAttribute("data-wo-actueel") ||
+          actueelKnop.hasAttribute("data-actueel") ||
+          actueelKnop.textContent?.trim().toLowerCase() === "actueel")
+      ) {
+        card.dataset.geselecteerdeSpeeldag = String(actueleSpeeldag);
+        card.dispatchEvent(
+          new CustomEvent("wo:speeldag-gewijzigd", {
+            detail: { speeldag: actueleSpeeldag, bron: "actueel" },
+            bubbles: true,
+          })
+        );
+      }
+    });
+  });
+</script>
 
 <style is:global>
   .wo-shell {
