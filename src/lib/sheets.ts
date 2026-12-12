@@ -74,37 +74,83 @@ function parseSpeeldagKolom(raw: string): number {
   return Number.isFinite(num) && num > 0 ? num : 0;
 }
 
+const NL_MAANDEN_SHEET: Record<string, number> = {
+  januari: 0,
+  jan: 0,
+  februari: 1,
+  feb: 1,
+  maart: 2,
+  mrt: 2,
+  april: 3,
+  apr: 3,
+  mei: 4,
+  juni: 5,
+  jun: 5,
+  juli: 6,
+  jul: 6,
+  augustus: 7,
+  aug: 7,
+  september: 8,
+  sep: 8,
+  sept: 8,
+  oktober: 9,
+  okt: 9,
+  november: 10,
+  nov: 10,
+  december: 11,
+  dec: 11,
+};
+
+function inferSeizoenJaarSheet(maandIdx: number, nu = new Date()): number {
+  const huidigJaar = nu.getFullYear();
+  const startJaar = nu.getMonth() >= 6 ? huidigJaar : huidigJaar - 1;
+  return maandIdx >= 7 ? startJaar : startJaar + 1;
+}
+
 export function parseWedstrijdDatum(raw: string): Date | null {
-  const cleaned = String(raw ?? "").trim();
+  const cleaned = String(raw ?? "")
+    .toLowerCase()
+    .replace(
+      /\b(ma|di|wo|do|vr|za|zo|maandag|dinsdag|woensdag|donderdag|vrijdag|zaterdag|zondag)\b/g,
+      " "
+    )
+    .replace(/\s+/g, " ")
+    .trim();
+
   if (!cleaned) return null;
 
-  const slashMatch = cleaned.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-  if (slashMatch) {
-    const dag = Number(slashMatch[1]);
-    const maand = Number(slashMatch[2]);
-    const rawJaar = Number(slashMatch[3]);
-    const jaar = rawJaar < 100 ? 2000 + rawJaar : rawJaar;
-    const d = new Date(jaar, maand - 1, dag);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  const dashMatch = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{2,4})$/);
-  if (dashMatch) {
-    const dag = Number(dashMatch[1]);
-    const maand = Number(dashMatch[2]);
-    const rawJaar = Number(dashMatch[3]);
-    const jaar = rawJaar < 100 ? 2000 + rawJaar : rawJaar;
-    const d = new Date(jaar, maand - 1, dag);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  const isoMatch = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const isoMatch = cleaned.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
   if (isoMatch) {
-    const jaar = Number(isoMatch[1]);
-    const maand = Number(isoMatch[2]);
-    const dag = Number(isoMatch[3]);
-    const d = new Date(jaar, maand - 1, dag);
+    const d = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
     return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const slashOrDashMatch = cleaned.match(/^(\d{1,2})[-/](\d{1,2})(?:[-/](\d{2,4}))?$/);
+  if (slashOrDashMatch) {
+    const dag = Number(slashOrDashMatch[1]);
+    const maandIdx = Number(slashOrDashMatch[2]) - 1;
+    const jaar = slashOrDashMatch[3]
+      ? Number(slashOrDashMatch[3]) < 100
+        ? 2000 + Number(slashOrDashMatch[3])
+        : Number(slashOrDashMatch[3])
+      : inferSeizoenJaarSheet(maandIdx);
+    const d = new Date(jaar, maandIdx, dag);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const tekstMatch = cleaned.match(/^(\d{1,2})\s+([a-zà-ÿ]+)(?:\s+(\d{2,4}))?$/);
+  if (tekstMatch) {
+    const dag = Number(tekstMatch[1]);
+    const maandIdx = NL_MAANDEN_SHEET[tekstMatch[2]];
+    if (typeof maandIdx === "number") {
+      const jaar = tekstMatch[3]
+        ? Number(tekstMatch[3]) < 100
+          ? 2000 + Number(tekstMatch[3])
+          : Number(tekstMatch[3])
+        : inferSeizoenJaarSheet(maandIdx);
+      const d = new Date(jaar, maandIdx, dag);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
   }
 
   return null;
@@ -129,6 +175,10 @@ export function bepaalActueleSpeeldag(
 
   const gesorteerdeDagen = [...perSpeeldag.entries()].sort((a, b) => a[0] - b[0]);
   if (!gesorteerdeDagen.length) {
+    const gespeeldeDagen = wedstrijden
+      .filter((w) => w.gespeeld && w.speeldag > 0)
+      .map((w) => w.speeldag);
+    if (gespeeldeDagen.length) return Math.max(...gespeeldeDagen);
     const nummers = wedstrijden
       .map((w) => w.speeldag)
       .filter((n) => Number.isFinite(n) && n > 0);
