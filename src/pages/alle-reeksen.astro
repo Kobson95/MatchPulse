@@ -64,28 +64,89 @@ function parseScoreWaarden(row: Record<string, unknown>): {
   return { scoreTekst, gThuisNum: null, gUitNum: null };
 }
 
+function parseDatumWaarde(row: Record<string, unknown>): number {
+  const rawDatum = pickField(
+    row,
+    ["datum", "date", "speeldatum", "wedstrijddatum", "tijd"],
+    ""
+  ).trim();
+  if (!rawDatum) return 0;
+
+  // Ondersteunt o.a. DD-MM-YYYY of DD/MM/YYYY en ISO-datums
+  const nlMatch = rawDatum.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+  if (nlMatch) {
+    const dag = Number(nlMatch[1]);
+    const maand = Number(nlMatch[2]) - 1;
+    const jaar = Number(nlMatch[3].length === 2 ? `20${nlMatch[3]}` : nlMatch[3]);
+    const ts = new Date(jaar, maand, dag).getTime();
+    return Number.isNaN(ts) ? 0 : ts;
+  }
+
+  const parsed = Date.parse(rawDatum);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function bepaalRecentsteSpeelronde(
+  gespeeldeWedstrijden: Record<string, unknown>[]
+): Record<string, unknown>[] {
+  if (gespeeldeWedstrijden.length <= 1) return gespeeldeWedstrijden;
+
+  // 1. Probeer op basis van de recentste gespeelde datum
+  const metDatum = gespeeldeWedstrijden
+    .map((row) => ({ row, ts: parseDatumWaarde(row) }))
+    .filter((item) => item.ts > 0);
+
+  if (metDatum.length > 0) {
+    const hoogsteTs = Math.max(...metDatum.map((item) => item.ts));
+    // Groepeer wedstrijden binnen hetzelfde speeldag-venster (max. 4 dagen rond hoogsteTs voor weekendrondes)
+    const vierDagenMs = 4 * 24 * 60 * 60 * 1000;
+    const rondeRows = metDatum
+      .filter((item) => hoogsteTs - item.ts <= vierDagenMs)
+      .map((item) => item.row);
+
+    if (rondeRows.length > 0) {
+      return rondeRows;
+    }
+  }
+
+  // 2. Anders op basis van speeldag/ronde-nummer
+  const speeldagen = gespeeldeWedstrijden
+    .map((r) =>
+      toNumber(pickField(r, ["speeldag", "ronde", "speelronde", "week"], "0"), 0)
+    )
+    .filter((n) => n > 0);
+
+  if (speeldagen.length > 0) {
+    const hoogsteSpeeldag = Math.max(...speeldagen);
+    const rondeRows = gespeeldeWedstrijden.filter(
+      (r) =>
+        toNumber(pickField(r, ["speeldag", "ronde", "speelronde", "week"], "0"), 0) ===
+        hoogsteSpeeldag
+    );
+    if (rondeRows.length > 0) {
+      return rondeRows;
+    }
+  }
+
+  // 3. Fallback: neem het laatste blok gespeelde wedstrijden in de lijst (tot max. 10 duels)
+  return gespeeldeWedstrijden.slice(-10);
+}
+
 function kiesOpmerkelijkeWedstrijd(
   wedstrijdenInReeks: Record<string, unknown>[],
   gespeeldeWedstrijden: Record<string, unknown>[]
 ): { row: Record<string, unknown> | null; isOpmerkelijk: boolean } {
   if (gespeeldeWedstrijden.length === 0) {
     return {
-      row: wedstrijdenInReeks.length > 0 ? wedstrijdenInReeks[wedstrijdenInReeks.length - 1] : null,
+      row:
+        wedstrijdenInReeks.length > 0
+          ? wedstrijdenInReeks[wedstrijdenInReeks.length - 1]
+          : null,
       isOpmerkelijk: false,
     };
   }
 
-  const speeldagen = gespeeldeWedstrijden
-    .map((r) => toNumber(pickField(r, ["speeldag", "ronde", "speelronde", "week"], "0"), 0))
-    .filter((n) => n > 0);
-  const hoogsteSpeeldag = speeldagen.length > 0 ? Math.max(...speeldagen) : 0;
-
-  const kandidaten =
-    hoogsteSpeeldag > 0
-      ? gespeeldeWedstrijden.filter(
-          (r) => toNumber(pickField(r, ["speeldag", "ronde", "speelronde", "week"], "0"), 0) === hoogsteSpeeldag
-        )
-      : gespeeldeWedstrijden;
+  const kandidaten = bepaalRecentsteSpeelronde(gespeeldeWedstrijden);
 
   let besteRow = kandidaten[kandidaten.length - 1];
   let hoogsteScoreWaarde = -1;
@@ -96,7 +157,6 @@ function kiesOpmerkelijkeWedstrijd(
 
     const totaalGoals = gThuisNum + gUitNum;
     const verschil = Math.abs(gThuisNum - gUitNum);
-    // Ruime uitslagen en doelpuntenrijke duels wegen zwaarder
     const opvallendheid = totaalGoals * 1.5 + verschil * 2.5;
 
     if (opvallendheid > hoogsteScoreWaarde) {
