@@ -535,6 +535,22 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
       white-space: nowrap;
     }
 
+    .sd-center-box {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.22rem;
+    }
+
+    .sd-match-date {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--text-muted, #94a3b8);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
     .sd-club-link,
     .sd-club-naam {
       font-weight: 650;
@@ -953,6 +969,10 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         gap: 0.35rem;
         font-size: 0.78rem;
         padding: 0.56rem 0.15rem;
+      }
+
+      .sd-match-date {
+        font-size: 0.65rem;
       }
 
       .sd-score-pill {
@@ -1419,6 +1439,16 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         return `${obj.dag} ${MAANDEN_KORT_NL[obj.maandIdx]} ${obj.jaar}`;
       }
 
+      function formatWedstrijdDatumLabel(datumRaw) {
+        const clean = String(datumRaw || "").replace(/\s+/g, " ").trim();
+        if (!clean) return "";
+        const parsed = parseDatumObj(clean);
+        if (parsed && Number.isFinite(parsed.ts) && parsed.dag !== null && parsed.maandIdx !== null) {
+          return `${parsed.dag} ${MAANDEN_KORT_NL[parsed.maandIdx]}`;
+        }
+        return clean;
+      }
+
       function formatDatumsReeks(datums) {
         const uniekeMap = new Map();
         for (const d of datums || []) {
@@ -1462,6 +1492,44 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         return `${formatKortDatum(eerste)} & ${formatKortDatum(laatste)}`;
       }
 
+      function bepaalActueleSpeeldagClient(groepen, nu = new Date()) {
+        if (!Array.isArray(groepen) || groepen.length === 0) return null;
+
+        const vandaagUtc = Date.UTC(nu.getFullYear(), nu.getMonth(), nu.getDate());
+        const dagMs = 24 * 60 * 60 * 1000;
+
+        const groepenMetDatum = groepen
+          .map((g) => {
+            const geldigeTs = (g.wedstrijden || [])
+              .map((w) => parseDatumObj(w.datum)?.ts)
+              .filter((ts) => typeof ts === "number" && Number.isFinite(ts));
+            if (!geldigeTs.length) return null;
+            return {
+              speeldag: g.speeldag,
+              maxTs: Math.max(...geldigeTs),
+            };
+          })
+          .filter(Boolean);
+
+        if (groepenMetDatum.length > 0) {
+          for (const item of groepenMetDatum) {
+            const schakelUtc = item.maxTs + dagMs;
+            if (vandaagUtc <= schakelUtc) {
+              return item.speeldag;
+            }
+          }
+          return groepenMetDatum[groepenMetDatum.length - 1].speeldag;
+        }
+
+        const laatsteGespeelde = [...groepen]
+          .reverse()
+          .find((g) => g.wedstrijden.some((m) => m.gespeeld));
+
+        return laatsteGespeelde
+          ? laatsteGespeelde.speeldag
+          : groepen[groepen.length - 1].speeldag;
+      }
+
       function renderClubNaamHtml(ploeg, extraClass = "") {
         const clean = normalizeTeamClient(ploeg);
         const slug = slugifyClient(clean);
@@ -1478,10 +1546,14 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         const scoreClass = isPlayed ? "sd-score-pill is-played" : "sd-score-pill is-pending";
         const homeWon = isPlayed && w.goalsThuis > w.goalsUit;
         const awayWon = isPlayed && w.goalsUit > w.goalsThuis;
+        const datumTekst = formatWedstrijdDatumLabel(w.datum);
 
         return `<div class="sd-match-row">
           <span class="sd-team-home">${renderClubNaamHtml(w.thuis, homeWon ? "sd-winner" : "")}</span>
-          <span class="${scoreClass}">${escapeHtml(scoreLabel)}</span>
+          <span class="sd-center-box">
+            ${datumTekst ? `<span class="sd-match-date" title="${escapeHtml(w.datum)}">${escapeHtml(datumTekst)}</span>` : ""}
+            <span class="${scoreClass}">${escapeHtml(scoreLabel)}</span>
+          </span>
           <span class="sd-team-away">${renderClubNaamHtml(w.uit, awayWon ? "sd-winner" : "")}</span>
         </div>`;
       }
@@ -1934,7 +2006,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         }
 
         return (records || [])
-          .map((r) => {
+          .map((r, oorspronkelijkeIndex) => {
             const reeks = pickFieldClient(r, ["reeks", "divisie", "competitie"], "").trim();
             const datum = pickFieldClient(r, ["datum", "date"], "").trim();
             const thuis = normalizeTeamClient(pickFieldClient(r, ["thuis", "thuisploeg", "home"], ""));
@@ -1965,6 +2037,7 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
               goalsThuis: gespeeld ? goalsThuis : null,
               goalsUit: gespeeld ? goalsUit : null,
               gespeeld,
+              oorspronkelijkeIndex,
             };
           })
           .filter((w) => w.thuis !== "" && w.uit !== "");
@@ -2126,20 +2199,23 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
           groep.wedstrijden.push(w);
         }
 
-        actueleSpeeldagGroepen = Array.from(groepMap.values()).sort(
-          (a, b) => a.speeldag - b.speeldag
-        );
+        const gesorteerdeGroepen = Array.from(groepMap.values())
+          .sort((a, b) => a.speeldag - b.speeldag)
+          .map((groep) => {
+            const gesorteerdeWedstrijden = [...groep.wedstrijden].sort((a, b) => {
+              const tsA = parseDatumObj(a.datum)?.ts ?? Number.POSITIVE_INFINITY;
+              const tsB = parseDatumObj(b.datum)?.ts ?? Number.POSITIVE_INFINITY;
+              if (tsA !== tsB) return tsA - tsB;
+              return (a.oorspronkelijkeIndex ?? 0) - (b.oorspronkelijkeIndex ?? 0);
+            });
+            return {
+              ...groep,
+              wedstrijden: gesorteerdeWedstrijden,
+            };
+          });
 
-        const laatsteGespeelde = [...actueleSpeeldagGroepen]
-          .reverse()
-          .find((g) => g.wedstrijden.some((m) => m.gespeeld));
-
-        actueleSpeeldagNr = laatsteGespeelde
-          ? laatsteGespeelde.speeldag
-          : actueleSpeeldagGroepen.length > 0
-            ? actueleSpeeldagGroepen[actueleSpeeldagGroepen.length - 1].speeldag
-            : null;
-
+        actueleSpeeldagGroepen = gesorteerdeGroepen;
+        actueleSpeeldagNr = bepaalActueleSpeeldagClient(actueleSpeeldagGroepen);
         geselecteerdeSpeeldag = actueleSpeeldagNr;
         renderActieveSpeeldag();
         renderWedstrijdenTabOverzicht();
@@ -2184,8 +2260,10 @@ const periodesInReeks: PeriodeKlassement[] = berekenPeriodetitels(
         }
 
         if (target.closest("[data-speeldag-latest]")) {
-          if (actueleSpeeldagNr) {
-            geselecteerdeSpeeldag = actueleSpeeldagNr;
+          const berekendActueel = bepaalActueleSpeeldagClient(actueleSpeeldagGroepen);
+          if (berekendActueel) {
+            actueleSpeeldagNr = berekendActueel;
+            geselecteerdeSpeeldag = berekendActueel;
             renderActieveSpeeldag();
           }
           return;
