@@ -50,19 +50,18 @@ const actueleSpeeldag = bepaalActueleSpeeldag(wedstrijden);
       if (!stripEl) return;
       const activeBtn = stripEl.querySelector<HTMLElement>("[data-wo-jump].is-active");
       if (!activeBtn) return;
-      try {
-        activeBtn.scrollIntoView({
-          inline: "center",
-          block: "nearest",
-          behavior: "instant",
-        });
-      } catch {
-        activeBtn.scrollIntoView({ inline: "center", block: "nearest" });
-      }
+
+      const targetScrollLeft =
+        activeBtn.offsetLeft -
+        stripEl.offsetLeft -
+        (stripEl.clientWidth - activeBtn.clientWidth) / 2;
+
+      stripEl.scrollLeft = Math.max(0, targetScrollLeft);
     };
 
     if (stripEl && typeof MutationObserver !== "undefined") {
       const observer = new MutationObserver(() => {
+        scrollActieveJumpKnop();
         requestAnimationFrame(scrollActieveJumpKnop);
       });
       observer.observe(stripEl, { childList: true, subtree: true, attributes: true });
@@ -82,6 +81,7 @@ const actueleSpeeldag = bepaalActueleSpeeldag(wedstrijden);
           actueelKnop.textContent?.trim().toLowerCase() === "actueel")
       ) {
         card.dataset.geselecteerdeSpeeldag = String(actueleSpeeldag);
+        scrollActieveJumpKnop();
         requestAnimationFrame(scrollActieveJumpKnop);
         card.dispatchEvent(
           new CustomEvent("wo:speeldag-gewijzigd", {
@@ -191,13 +191,20 @@ const actueleSpeeldag = bepaalActueleSpeeldag(wedstrijden);
     }
 
     .wo-filter-group {
-      flex-wrap: wrap;
-      overflow-x: visible;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
       max-width: 100%;
+      padding-right: 1.25rem;
+    }
+
+    .wo-filter-group::-webkit-scrollbar {
+      display: none;
     }
 
     .wo-filter-btn {
-      flex: 0 1 auto;
+      flex: 0 0 auto;
       white-space: nowrap;
       padding: 0.34rem 0.68rem;
       font-size: 0.75rem;
