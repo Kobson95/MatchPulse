@@ -1,0 +1,76 @@
+---
+const phone = "32484421568";
+const message = encodeURIComponent(
+  "Hoi! Hier is een uitslag voor Voetbalscores:\nWedstrijd: \nUitslag: \nReeks: "
+);
+const whatsappUrl = `https://wa.me/${phone}?text=${message}`;
+---
+
+<a
+  href={whatsappUrl}
+  target="_blank"
+  rel="noopener noreferrer"
+  class="whatsapp-float"
+  aria-label="Uitslag doorsturen via WhatsApp"
+  title="Uitslag doorsturen via WhatsApp"
+>
+  <svg viewBox="0 0 32 32" class="whatsapp-icon" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M16.01 3.2c-7.07 0-12.8 5.73-12.8 12.8 0 2.26.59 4.46 1.71 6.4L3.1 28.9l6.67-1.75a12.75 12.75 0 0 0 6.24 1.62h.01c7.06 0 12.8-5.73 12.8-12.8 0-3.42-1.33-6.63-3.75-9.05A12.73 12.73 0 0 0 16.01 3.2zm0 23.4c-1.91 0-3.78-.51-5.41-1.48l-.39-.23-3.96 1.04 1.06-3.86-.25-.4a10.6 10.6 0 0 1-1.63-5.67c0-5.87 4.78-10.65 10.66-10.65 2.84 0 5.51 1.11 7.52 3.12a10.58 10.58 0 0 1 3.12 7.53c0 5.87-4.78 10.6-10.72 10.6zm5.84-7.95c-.32-.16-1.9-.94-2.19-1.05-.29-.11-.51-.16-.72.16-.21.32-.83 1.05-1.02 1.26-.19.21-.37.24-.69.08-.32-.16-1.35-.5-2.57-1.59-.95-.85-1.59-1.9-1.78-2.22-.19-.32-.02-.49.14-.65.14-.14.32-.37.48-.56.16-.19.21-.32.32-.53.11-.21.05-.4-.03-.56-.08-.16-.72-1.74-.99-2.38-.26-.62-.53-.54-.72-.55h-.61c-.21 0-.56.08-.85.4-.29.32-1.12 1.09-1.12 2.67s1.15 3.1 1.31 3.31c.16.21 2.26 3.45 5.48 4.84.77.33 1.37.53 1.83.68.77.24 1.47.21 2.02.13.62-.09 1.9-.78 2.17-1.53.27-.75.27-1.39.19-1.53-.08-.13-.29-.21-.61-.37z"
+    />
+  </svg>
+  <span class="whatsapp-label">Uitslag doorsturen</span>
+</a>
+
+<style>
+  .whatsapp-float {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+    width: 56px;
+    height: 56px;
+    border-radius: 9999px;
+    background-color: #25d366;
+    color: #ffffff;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    transition: transform 0.2s ease, background-color 0.2s ease;
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .whatsapp-float:hover {
+    background-color: #1ebe5d;
+    transform: translateY(-2px);
+  }
+
+  .whatsapp-icon {
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+
+  .whatsapp-label {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    .whatsapp-float {
+      width: auto;
+      height: 50px;
+      padding: 0 20px 0 16px;
+    }
+
+    .whatsapp-label {
+      display: inline;
+    }
+  }
+</style>
