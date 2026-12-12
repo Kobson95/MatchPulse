@@ -74,6 +74,90 @@ function parseSpeeldagKolom(raw: string): number {
   return Number.isFinite(num) && num > 0 ? num : 0;
 }
 
+export function parseWedstrijdDatum(raw: string): Date | null {
+  const cleaned = String(raw ?? "").trim();
+  if (!cleaned) return null;
+
+  const slashMatch = cleaned.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (slashMatch) {
+    const dag = Number(slashMatch[1]);
+    const maand = Number(slashMatch[2]);
+    const rawJaar = Number(slashMatch[3]);
+    const jaar = rawJaar < 100 ? 2000 + rawJaar : rawJaar;
+    const d = new Date(jaar, maand - 1, dag);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const dashMatch = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{2,4})$/);
+  if (dashMatch) {
+    const dag = Number(dashMatch[1]);
+    const maand = Number(dashMatch[2]);
+    const rawJaar = Number(dashMatch[3]);
+    const jaar = rawJaar < 100 ? 2000 + rawJaar : rawJaar;
+    const d = new Date(jaar, maand - 1, dag);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  const isoMatch = cleaned.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const jaar = Number(isoMatch[1]);
+    const maand = Number(isoMatch[2]);
+    const dag = Number(isoMatch[3]);
+    const d = new Date(jaar, maand - 1, dag);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  return null;
+}
+
+export function bepaalActueleSpeeldag(
+  wedstrijden: VerrijkteWedstrijd[],
+  referentieDatum: Date = new Date()
+): number {
+  if (!wedstrijden.length) return 1;
+
+  const perSpeeldag = new Map<number, Date[]>();
+  for (const w of wedstrijden) {
+    if (!w.speeldag || w.speeldag <= 0) continue;
+    const parsed = parseWedstrijdDatum(w.datum);
+    if (!parsed) continue;
+    if (!perSpeeldag.has(w.speeldag)) {
+      perSpeeldag.set(w.speeldag, []);
+    }
+    perSpeeldag.get(w.speeldag)!.push(parsed);
+  }
+
+  const gesorteerdeDagen = [...perSpeeldag.entries()].sort((a, b) => a[0] - b[0]);
+  if (!gesorteerdeDagen.length) {
+    const nummers = wedstrijden
+      .map((w) => w.speeldag)
+      .filter((n) => Number.isFinite(n) && n > 0);
+    return nummers.length ? Math.min(...nummers) : 1;
+  }
+
+  const vandaagStart = new Date(
+    referentieDatum.getFullYear(),
+    referentieDatum.getMonth(),
+    referentieDatum.getDate()
+  );
+
+  for (const [speeldagNr, datums] of gesorteerdeDagen) {
+    const hoogsteTimestamp = Math.max(...datums.map((d) => d.getTime()));
+    const laatsteSpeeldagDatum = new Date(hoogsteTimestamp);
+    const schakelDatum = new Date(
+      laatsteSpeeldagDatum.getFullYear(),
+      laatsteSpeeldagDatum.getMonth(),
+      laatsteSpeeldagDatum.getDate() + 1
+    );
+
+    if (vandaagStart <= schakelDatum) {
+      return speeldagNr;
+    }
+  }
+
+  return gesorteerdeDagen[gesorteerdeDagen.length - 1][0];
+}
+
 function parseCsvRows(csvText: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
